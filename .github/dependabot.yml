@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # Python dependencies stay on the manual uv exclude-newer embargo.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

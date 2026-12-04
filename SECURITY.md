@@ -6,7 +6,10 @@ Only the latest release receives security fixes.
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability, please report it by emailing the maintainers directly rather than opening a public issue.
+Report security issues privately through GitHub's
+[Report a vulnerability](https://github.com/Mellow-Artificial-Intelligence/openextract/security/advisories/new)
+form (the repository Security tab, then Report a vulnerability). Please do not
+open a public issue.
 
 **Please include:**
 - Description of the vulnerability
@@ -19,10 +22,17 @@ We will acknowledge receipt within 48 hours and aim to provide a fix within 7 da
 ## URL inputs
 
 When `source` is an `http://` or `https://` URL, openextract downloads it with
-`httpx`, following redirects, with a 30 second timeout. No host validation is
-applied, so a URL can reach private or internal addresses. If URLs come from
-untrusted users, validate them yourself, or download the content with your own
-client and pass the bytes to `extract()`.
+its own HTTPX client and a 30 second timeout. Model credentials are not sent.
+Downloads are capped at 50 MiB: `Content-Length` is rejected before the body is
+read, and the body is streamed so a missing or short header cannot exceed the
+cap. At most three redirects are followed, and only to the same host and port.
+An `http` to `https` upgrade on the default ports is allowed. Redirects that
+change host, change port, downgrade `https` to `http`, include credentials, use
+another scheme, or loop are rejected.
+
+The initial URL is not checked for private or internal addresses. If URLs come
+from untrusted users, validate them yourself, or download the content with your
+own client and pass the bytes to `extract()`.
 
 ## Model requests
 

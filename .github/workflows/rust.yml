@@ -113,11 +113,13 @@ jobs:
     needs: changes
     if: always() && needs.changes.result == 'success'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    # Windows release builds the CLI; compile and test it here too. A cold
+    # Windows crate build is slower than the Linux and macOS jobs.
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 25 }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - name: No Rust changes
         if: needs.changes.outputs.rust != 'true'

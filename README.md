@@ -8,6 +8,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/openextract.svg?logo=python&logoColor=white)](https://pypi.org/project/openextract/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![CI](https://github.com/Mellow-Artificial-Intelligence/openextract/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mellow-Artificial-Intelligence/openextract/actions/workflows/ci.yml)
+[![Rust CI](https://github.com/Mellow-Artificial-Intelligence/openextract/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/Mellow-Artificial-Intelligence/openextract/actions/workflows/rust.yml)
 
 [Website](https://mellow-artificial-intelligence.github.io/openextract/) &middot; [PyPI](https://pypi.org/project/openextract/) &middot; [Changelog](CHANGELOG.md)
 
@@ -21,6 +22,26 @@ uv add openextract  # or: pip install openextract
 
 Requires Python 3.12+. The only dependencies are HTTPX and Pydantic: every provider
 is called over plain HTTP, with no provider SDKs or extras to install.
+
+## CLI / Rust
+
+The same extraction is available as a Rust library and a standalone `openextract`
+CLI. From a clone of this repository:
+
+```bash
+cargo install --path rust
+openextract -m openai:gpt-6.1-sol \
+  -f 'vendor:string=Seller, not buyer.' \
+  -f 'total:number=Final amount due, including tax.' \
+  -f 'currency:string?=Three-letter currency code.' \
+  invoice.pdf
+```
+
+Stdout is JSON. Diagnostics go to stderr. Exit codes and the library crate are
+in [rust/README.md](https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/rust/README.md).
+
+crates.io and prebuilt release binaries come with the next release. v2.5.0 has
+neither, and this page does not link to them.
 
 ## First extraction
 
@@ -70,7 +91,7 @@ or a URL.
 | --- | --- |
 | `schema` | The Pydantic model to fill. Field descriptions, constraints, and validators all apply. |
 | `model` | A `"provider:model"` string such as `"anthropic:claude-sonnet-5-5"`, or a configured [`Model`](#models-and-settings). |
-| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. |
+| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. URL downloads are capped at 50 MiB and follow at most three redirects, only to the same host and port. |
 | `instructions` | Optional guidance for this call. |
 | `media_type` | Overrides detection. Text defaults to `text/plain`; otherwise the file extension, the URL's `Content-Type`, then the leading bytes decide. |
 | `client` | Your own `httpx.Client` (or `httpx.AsyncClient`) for model requests. It stays open. Source URLs are fetched separately, without model credentials. |
@@ -336,6 +357,16 @@ known credentials redacted. Schema errors list at most five field paths and neve
 echo the invalid values. Chained exceptions keep full diagnostics and can contain
 sensitive data, so handle them with care in logs. Match on exception classes and
 `ModelError` attributes, not message text.
+
+## Longer jobs
+
+openextract will not grow a batch framework. Splitting a long document, capping
+how many calls run at once, and deciding what a failed item should do are
+ordinary Python around `extract` and `extract_async`.
+[`examples/recipes.py`](examples/recipes.py) is a copy-paste starting point:
+chunk a long text (or, illustratively, a PDF with your own `pypdf` install),
+run `extract_async` under a semaphore, keep the items that succeeded, and merge
+them. One failure does not cancel the rest.
 
 ## Development
 

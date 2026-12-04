@@ -1,1 +1,7 @@
+# Check out text as LF. Windows runners otherwise convert to CRLF and rustfmt fails.
+* text=auto eol=lf
 *.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary

@@ -182,3 +182,349 @@ async def test_url_connection_error_suggests_custom_fetching_without_echoing_the
     assert "Next step:" in message and "pass its bytes" in message
     assert "private-token" not in message
     assert isinstance(error.value.__cause__, httpx.ConnectError)
+
+
+def _url(value: str) -> httpx.URL:
+    return httpx.URL(value)
+
+
+def test_redirect_targets_stay_on_the_original_host_and_port():
+    """Same rules as the Rust port: host, port, scheme, and credentials."""
+    allowed = [
+        ("http://example.com/a", "https://example.com/b"),
+        ("http://example.com/a", "http://example.com/b"),
+        ("https://example.com/a", "https://example.com/b"),
+        ("http://example.com:8080/a", "http://example.com:8080/b"),
+        ("http://example.com:8443/a", "https://example.com:8443/b"),
+        ("https://example.com:8443/a", "https://example.com:8443/b"),
+        ("http://Example.COM/a", "https://example.com/b"),
+        ("http://127.0.0.1:9/a", "http://127.0.0.1:9/b"),
+        ("http://[::1]/a", "http://[::1]/b"),
+    ]
+    for start, nxt in allowed:
+        reason = _content._redirect_block_reason(_url(start), _url(nxt))
+        assert reason is None, f"{start} -> {nxt} blocked: {reason}"
+
+    blocked = [
+        ("https://example.com/a", "http://example.com/b", "downgrade"),
+        ("http://example.com/a", "http://evil.test/b", "original host"),
+        ("http://example.com/a", "http://example.com.evil.test/b", "original host"),
+        ("http://example.com/a", "http://example.com:8080/b", "original port"),
+        ("http://example.com:8080/a", "https://example.com/b", "original port"),
+        ("http://example.com/a", "https://example.com:8443/b", "original port"),
+        ("http://example.com/a", "https://user:pw@example.com/b", "credentials"),
+        ("http://example.com/a", "http://user@example.com/b", "credentials"),
+        ("http://example.com/a", "http://:pw@example.com/b", "credentials"),
+        ("http://example.com/a", "file:///etc/passwd", "http or https"),
+        ("http://example.com/a", "javascript:alert(1)", "http or https"),
+        ("http:///a", "http://example.com/b", "original host"),
+        ("http://example.com/a", "http:///b", "original host"),
+        ("http:///a", "http:///b", "original host"),
+    ]
+    for start, nxt, needle in blocked:
+        reason = _content._redirect_block_reason(_url(start), _url(nxt)) or "allowed"
+        assert needle in reason, f"{start} -> {nxt} yielded {reason}"
+
+
+async def _fetch(mode, url, media_type=None):
+    if mode == "sync":
+        return _content.load(url, media_type)
+    return await _content.load_async(url, media_type)
+
+
+def _chunks(mode, parts, pulled=None):
+    """A sync or async body. Async clients reject a sync generator."""
+
+    def mark():
+        if pulled is not None:
+            pulled["n"] += 1
+
+    if mode == "sync":
+
+        def generate():
+            mark()
+            yield from parts
+
+        return generate()
+
+    async def generate():
+        mark()
+        for part in parts:
+            yield part
+
+    return generate()
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize(
+    "start,location",
+    [
+        ("http://example.com/a", "https://example.com/b"),
+        ("http://example.com:8443/a", "https://example.com:8443/b"),
+        ("https://example.com/a", "/b"),
+    ],
+)
+async def test_same_host_redirects_are_followed_and_carry_no_credentials(
+    provider, mode, start, location
+):
+    def handler(request):
+        assert "authorization" not in request.headers
+        if request.url.path == "/a":
+            return httpx.Response(302, headers={"location": location})
+        return httpx.Response(
+            200, content=b"Total due: 120.00", headers={"content-type": "text/plain"}
+        )
+
+    provider.reply(handler)
+    content = await _fetch(mode, start)
+    assert content.data == b"Total due: 120.00"
+    assert content.media_type == "text/plain"
+    assert [request.url.path for request in provider.requests] == ["/a", "/b"]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_redirect_uses_the_final_path_for_the_media_type(provider, mode):
+    def handler(request):
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"location": "/invoice.pdf"})
+        return httpx.Response(200, content=PDF_BYTES, headers={"content-type": "text/html"})
+
+    provider.reply(handler)
+    content = await _fetch(mode, "https://example.com/start")
+    assert content.media_type == "application/pdf"
+    assert content.data == PDF_BYTES
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_three_same_host_redirects_are_followed_and_a_fourth_is_not(provider, mode):
+    def handler(request):
+        hops = {
+            "/s0": "/s1",
+            "/s1": "/s2",
+            "/s2": "/s3.txt",
+            "/f0": "/f1",
+            "/f1": "/f2",
+            "/f2": "/f3",
+            "/f3": "/f4.txt",
+        }
+        nxt = hops.get(request.url.path)
+        if nxt:
+            return httpx.Response(302, headers={"location": f"https://example.com{nxt}"})
+        return httpx.Response(
+            200, content=b"Total due: 120.00", headers={"content-type": "text/plain"}
+        )
+
+    provider.reply(handler)
+    content = await _fetch(mode, "https://example.com/s0")
+    assert content.text == "Total due: 120.00"
+
+    provider.requests.clear()
+    with pytest.raises(ExtractionError, match="too many redirects") as error:
+        await _fetch(mode, "https://example.com/f0")
+    assert "Next step:" in str(error.value)
+    requested = [request.url.path for request in provider.requests]
+    assert requested == ["/f0", "/f1", "/f2", "/f3"]
+    assert "/f4.txt" not in requested
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize(
+    "start,location,needle,hidden",
+    [
+        (
+            "https://example.com/a?token=private-token",
+            "http://evil.test/b?private-redirect-token",
+            "original host",
+            ("private-token", "private-redirect-token"),
+        ),
+        (
+            "https://example.com/a?token=private-token",
+            "http://example.com.evil.test/b",
+            "original host",
+            ("private-token",),
+        ),
+        (
+            "https://example.com/a?token=private-token",
+            "https://user:super-secret@example.com/b",
+            "credentials",
+            ("private-token", "super-secret"),
+        ),
+        (
+            "https://example.com/a?token=private-token",
+            "http://:super-secret@example.com/b",
+            "credentials",
+            ("private-token", "super-secret"),
+        ),
+        (
+            "http://example.com/a?token=private-token",
+            "http://example.com:8080/b",
+            "original port",
+            ("private-token",),
+        ),
+        (
+            "https://example.com/a?token=private-token",
+            "http://example.com/b",
+            "downgrade",
+            ("private-token",),
+        ),
+        (
+            "https://example.com/a?token=private-token",
+            "file:///etc/passwd",
+            "http or https",
+            ("private-token", "passwd"),
+        ),
+        (
+            "https://example.com/a?token=private-token",
+            "javascript:alert(1)",
+            "InvalidURL",
+            ("private-token", "alert"),
+        ),
+    ],
+)
+async def test_redirects_off_the_original_host_are_refused(
+    provider, mode, start, location, needle, hidden
+):
+    def handler(request):
+        return httpx.Response(302, headers={"location": location})
+
+    provider.reply(handler)
+    with pytest.raises(ExtractionError, match="Could not fetch") as error:
+        await _fetch(mode, start)
+    message = str(error.value)
+    assert needle in message
+    assert "Next step: Check the URL" in message
+    for secret in hidden:
+        assert secret not in message
+    assert [request.url.path for request in provider.requests] == ["/a"]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_redirect_loop_is_rejected_without_echoing_the_url(provider, mode):
+    def handler(request):
+        return httpx.Response(302, headers={"location": "https://example.com/loop"})
+
+    provider.reply(handler)
+    with pytest.raises(ExtractionError, match="redirect loop") as error:
+        await _fetch(mode, "https://example.com/loop?token=private-token")
+    assert "private-token" not in str(error.value)
+    assert [request.url.path for request in provider.requests] == ["/loop", "/loop"]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize(
+    "location,needle",
+    [
+        (None, "redirect was not allowed"),
+        ("", "redirect was not allowed"),
+        ("   ", "redirect was not allowed"),
+        # httpx rejects these Location values itself, before a redirect decision.
+        ("http://\x00", "RemoteProtocolError"),
+        ("http://[::1/nope", "RemoteProtocolError"),
+    ],
+)
+async def test_unusable_redirect_locations_are_rejected(provider, mode, location, needle):
+    def handler(request):
+        headers = {} if location is None else {"location": location}
+        return httpx.Response(302, headers=headers)
+
+    provider.reply(handler)
+    with pytest.raises(ExtractionError, match=needle) as error:
+        await _fetch(mode, "https://example.com/a?token=private-token")
+    message = str(error.value)
+    assert "private-token" not in message
+    assert "\x00" not in message
+    assert [request.url.path for request in provider.requests] == ["/a"]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize(
+    "length",
+    [
+        str(_content.MAX_DOWNLOAD_BYTES + 1),
+        "9" * 40,
+        f"  {_content.MAX_DOWNLOAD_BYTES + 1} ",
+    ],
+)
+async def test_declared_length_above_the_cap_is_rejected_before_the_body(provider, mode, length):
+    pulled = {"n": 0}
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            content=_chunks(mode, [b"x" * 32], pulled),
+            headers={"content-type": "application/octet-stream", "content-length": length},
+        )
+
+    provider.reply(handler)
+    with pytest.raises(ExtractionError, match="50 MiB download limit") as error:
+        await _fetch(mode, "https://example.com/huge.bin?token=private-token")
+    message = str(error.value)
+    assert "Download a smaller file" in message
+    assert "private-token" not in message
+    assert pulled["n"] == 0
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_chunked_body_is_capped_without_content_length(provider, mode, monkeypatch):
+    monkeypatch.setattr(_content, "MAX_DOWNLOAD_BYTES", 8)
+
+    def handler(request):
+        if request.url.path == "/over":
+            return httpx.Response(
+                200,
+                content=_chunks(mode, [b"0123", b"456789ab"]),
+                headers={"content-type": "text/plain"},
+            )
+        return httpx.Response(
+            200,
+            content=_chunks(mode, [b"0123", b"4567"]),
+            headers={"content-type": "text/plain"},
+        )
+
+    provider.reply(handler)
+    content = await _fetch(mode, "https://example.com/exact")
+    assert content.data == b"01234567"
+    assert content.media_type == "text/plain"
+
+    with pytest.raises(ExtractionError, match="8 bytes download limit") as error:
+        await _fetch(mode, "https://example.com/over")
+    assert "Download a smaller file" in str(error.value)
+    assert "Next step:" in str(error.value)
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_short_content_length_cannot_bypass_the_stream_cap(provider, mode, monkeypatch):
+    monkeypatch.setattr(_content, "MAX_DOWNLOAD_BYTES", 8)
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            content=b"0123456789abcdef",
+            headers={"content-type": "text/plain", "content-length": "4"},
+        )
+
+    provider.reply(handler)
+    with pytest.raises(ExtractionError, match="8 bytes download limit"):
+        await _fetch(mode, "https://example.com/short")
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_non_numeric_content_length_falls_through_to_the_body(provider, mode):
+    def handler(request):
+        return httpx.Response(
+            200,
+            content=b"hello",
+            headers={"content-type": "text/plain", "content-length": "nope"},
+        )
+
+    provider.reply(handler)
+    content = await _fetch(mode, "https://example.com/note")
+    assert content.data == b"hello"
+    assert content.media_type == "text/plain"
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_invalid_source_url_is_an_extraction_error(mode):
+    with pytest.raises(ExtractionError, match="InvalidURL") as error:
+        await _fetch(mode, "http://\x00")
+    assert "\x00" not in str(error.value)
