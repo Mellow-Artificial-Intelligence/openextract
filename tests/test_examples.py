@@ -69,3 +69,25 @@ def test_first_extraction(provider, entry, monkeypatch, tmp_path, capsys):
 @pytest.mark.parametrize("code", README_EXAMPLES)
 def test_readme_examples_are_valid_python(code):
     compile(code, "README.md", "exec")
+
+
+def test_front_door_mentions_the_rust_cli_recipes_and_reporting():
+    readme = (ROOT / "README.md").read_text()
+    security = (ROOT / "SECURITY.md").read_text()
+    landing = (ROOT / "docs/index.html").read_text()
+    recipes = (ROOT / "examples/recipes.py").read_text()
+    assert "## CLI / Rust" in readme
+    assert "cargo install --path rust" in readme
+    assert "rust/README.md" in readme
+    assert "examples/recipes.py" in readme
+    assert "will not grow a batch framework" in readme
+    assert "will not grow a batch framework" in recipes
+    assert "crates.io" in readme and "next release" in readme
+    assert "https://crates.io" not in readme
+    assert "/releases/download/" not in readme
+    assert "cargo install --path rust" in landing
+    assert "rust/README.md" in landing
+    assert "security/advisories/new" in security
+    assert "emailing the maintainers" not in security
+    assert "50 MiB" in security
+    assert "three redirects" in security

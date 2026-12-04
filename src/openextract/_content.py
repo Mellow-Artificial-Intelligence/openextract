@@ -47,6 +47,13 @@ _SIGNATURES = {
 }
 _RIFF_FORMATS = {b"WEBP": "image/webp", b"WAVE": "audio/wav"}
 _URL_TIMEOUT_SECONDS = 30.0
+# Largest source-URL response that will be buffered. Content-Length above this
+# is rejected before the body is read. The body is always streamed, so a missing
+# or short length cannot exceed the cap either.
+MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
+# Same-host redirects followed after the original source request.
+_MAX_SOURCE_REDIRECTS = 3
+_MIB = 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -82,11 +89,16 @@ class Content:
 
 
 def load(source: Source, media_type: str | None) -> Content:
-    """Read text, a URL, bytes, or a path. An explicit ``media_type`` always wins."""
+    """Read text, a URL, bytes, or a path. An explicit ``media_type`` always wins.
+
+    HTTP(S) URLs use a fresh client so model credentials are not sent. At most
+    three redirects are followed, and only to the same host and port. Responses
+    larger than ``MAX_DOWNLOAD_BYTES`` (50 MiB) are rejected.
+    """
     if _is_url(source):
         with _fetch_errors():
-            response = httpx.get(source, follow_redirects=True, timeout=_URL_TIMEOUT_SECONDS)
-            return _downloaded(response, media_type)
+            data, final, header = _fetch_sync(source, MAX_DOWNLOAD_BYTES)
+        return _content(data, media_type, name=final.path, header=header)
     if isinstance(source, bytes):
         return _content(source, media_type)
     if isinstance(source, str):
@@ -100,23 +112,159 @@ async def load_async(source: Source, media_type: str | None) -> Content:
     if not _is_url(source):
         return load(source, media_type)
     with _fetch_errors():
-        async with httpx.AsyncClient(follow_redirects=True, timeout=_URL_TIMEOUT_SECONDS) as client:
-            return _downloaded(await client.get(source), media_type)
+        data, final, header = await _fetch_async(source, MAX_DOWNLOAD_BYTES)
+    return _content(data, media_type, name=final.path, header=header)
 
 
 def _is_url(source: Source) -> TypeGuard[str]:
     return isinstance(source, str) and source.startswith(("http://", "https://"))
 
 
-def _downloaded(response: httpx.Response, media_type: str | None) -> Content:
-    response.raise_for_status()
+class _FetchFailure(Exception):
+    """A source URL was refused. ``detail`` is safe to show; it never includes the URL."""
+
+    def __init__(self, detail: str, *, size_limit: bool = False) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.size_limit = size_limit
+
+
+def _fetch_sync(url: str, max_bytes: int) -> tuple[bytes, httpx.URL, str | None]:
+    original = httpx.URL(url)
+    current = original
+    history: list[httpx.URL] = []
+    with httpx.Client(follow_redirects=False, timeout=_URL_TIMEOUT_SECONDS) as client:
+        while True:
+            with client.stream("GET", current) as response:
+                history.append(response.url)
+                if response.is_redirect:
+                    current = _redirect_target(original, history, response)
+                    continue
+                response.raise_for_status()
+                return _read_sync(response, max_bytes), response.url, _header_media(response)
+
+
+async def _fetch_async(url: str, max_bytes: int) -> tuple[bytes, httpx.URL, str | None]:
+    original = httpx.URL(url)
+    current = original
+    history: list[httpx.URL] = []
+    async with httpx.AsyncClient(follow_redirects=False, timeout=_URL_TIMEOUT_SECONDS) as client:
+        while True:
+            async with client.stream("GET", current) as response:
+                history.append(response.url)
+                if response.is_redirect:
+                    current = _redirect_target(original, history, response)
+                    continue
+                response.raise_for_status()
+                return await _read_async(response, max_bytes), response.url, _header_media(response)
+
+
+def _redirect_target(
+    original: httpx.URL, history: list[httpx.URL], response: httpx.Response
+) -> httpx.URL:
+    """Return the next URL to follow, or raise ``_FetchFailure``."""
+    if len(history) > _MAX_SOURCE_REDIRECTS:
+        raise _FetchFailure("too many redirects")
+    location = response.headers.get("location")
+    nxt = _resolve_location(response.url, location) if location is not None else None
+    if nxt is None:
+        raise _FetchFailure("redirect was not allowed")
+    if any(previous == nxt for previous in history):
+        raise _FetchFailure("redirect loop")
+    if reason := _redirect_block_reason(original, nxt):
+        raise _FetchFailure(reason)
+    return nxt
+
+
+def _resolve_location(current: httpx.URL, location: str) -> httpx.URL | None:
+    text = location.strip()
+    if not text:
+        return None
+    # httpx rejects some Location values before this runs. Ones it accepts are joined.
+    return current.join(text)
+
+
+def _redirect_block_reason(original: httpx.URL, nxt: httpx.URL) -> str | None:
+    """Why a redirect target is refused, if it is. Compared with the original URL."""
+    if nxt.scheme not in ("http", "https"):
+        return "redirect target must use http or https"
+    if nxt.username or nxt.password:
+        return "redirect target must not include credentials"
+    original_host = (original.host or "").lower()
+    next_host = (nxt.host or "").lower()
+    if original_host == "" or original_host != next_host:
+        return "redirect target must stay on the original host"
+    if (original.scheme, nxt.scheme) == ("https", "http"):
+        return "redirect must not downgrade from https"
+    original_port = _default_port(original)
+    next_port = _default_port(nxt)
+    if original.scheme == nxt.scheme:
+        if original_port != next_port:
+            return "redirect target must stay on the original port"
+        return None
+    # http -> https. Default ports (80 to 443) or an unchanged explicit port.
+    if (original_port == 80 and next_port == 443) or original_port == next_port:
+        return None
+    return "redirect target must stay on the original port"
+
+
+def _default_port(url: httpx.URL) -> int:
+    if url.port is not None:
+        return url.port
+    if url.scheme == "https":
+        return 443
+    return 80
+
+
+def _header_media(response: httpx.Response) -> str | None:
     header = response.headers.get("content-type", "").split(";")[0].strip().lower()
-    return _content(
-        response.content,
-        media_type,
-        name=response.url.path,
-        header=None if header in _GENERIC_TYPES else header,
+    if header in _GENERIC_TYPES:
+        return None
+    return header
+
+
+def _read_sync(response: httpx.Response, max_bytes: int) -> bytes:
+    _reject_declared_length(response, max_bytes)
+    body = bytearray()
+    for chunk in response.iter_bytes():
+        _add_chunk(body, chunk, max_bytes)
+    return bytes(body)
+
+
+async def _read_async(response: httpx.Response, max_bytes: int) -> bytes:
+    _reject_declared_length(response, max_bytes)
+    body = bytearray()
+    async for chunk in response.aiter_bytes():
+        _add_chunk(body, chunk, max_bytes)
+    return bytes(body)
+
+
+def _reject_declared_length(response: httpx.Response, max_bytes: int) -> None:
+    raw = response.headers.get("content-length")
+    if raw is None:
+        return
+    text = raw.strip()
+    if text.isdigit() and int(text) > max_bytes:
+        raise _download_too_large(max_bytes)
+
+
+def _add_chunk(body: bytearray, chunk: bytes, max_bytes: int) -> None:
+    if len(chunk) > max_bytes - len(body):
+        raise _download_too_large(max_bytes)
+    body.extend(chunk)
+
+
+def _download_too_large(max_bytes: int) -> _FetchFailure:
+    return _FetchFailure(
+        f"response exceeds the {_limit_label(max_bytes)} download limit",
+        size_limit=True,
     )
+
+
+def _limit_label(max_bytes: int) -> str:
+    if max_bytes % _MIB:
+        return f"{max_bytes} bytes"
+    return f"{max_bytes // _MIB} MiB"
 
 
 def _content(
@@ -153,13 +301,25 @@ def _sniff(data: bytes) -> str | None:
 def _fetch_errors() -> Generator[None]:
     try:
         yield
-    except httpx.HTTPError as exc:
+    except _FetchFailure as exc:
+        raise ExtractionError(_fetch_message(exc.detail, size_limit=exc.size_limit)) from exc
+    except (httpx.HTTPError, httpx.InvalidURL) as exc:
         detail = type(exc).__name__
         if isinstance(exc, httpx.HTTPStatusError):
             detail = f"HTTP {exc.response.status_code}"
-        raise ExtractionError(
-            f"Could not fetch the source URL ({detail}).\n"
+        raise ExtractionError(_fetch_message(detail)) from exc
+
+
+def _fetch_message(detail: str, *, size_limit: bool = False) -> str:
+    if size_limit:
+        step = (
+            "Next step: Download a smaller file, or fetch the URL with your own HTTP client "
+            "and pass its bytes to extract()."
+        )
+    else:
+        step = (
             "Next step: Check the URL and network access. If the source needs authentication "
             "or a custom timeout, download it with your own HTTP client "
             "and pass its bytes to extract()."
-        ) from exc
+        )
+    return f"Could not fetch the source URL ({detail}).\n{step}"

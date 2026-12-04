@@ -8,6 +8,35 @@ timing when that is known.
 
 ## [Unreleased]
 
+### Added
+- The README (and the PyPI long description it feeds) and the docs site
+  introduce the Rust CLI: `cargo install --path rust`, a field example, and a
+  link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io
+  and prebuilt release binaries are described as coming with the next release,
+  without links to artifacts that are not published yet.
+- `examples/recipes.py`: copy-paste patterns for splitting a long document,
+  running `extract_async` with a concurrency cap, and continuing when one item
+  fails. The PDF splitter is illustrative and needs `pypdf`, which this package
+  does not depend on. openextract will not grow a batch framework.
+- Rust CI runs the test suite on `windows-latest`, the same OS the release
+  workflow uses to build the Windows binary.
+- Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
+  stay on the manual `exclude-newer` embargo.
+
+### Changed
+- Vulnerability reports go to GitHub private vulnerability reporting
+  (Security, then Report a vulnerability) instead of maintainer email.
+
+### Security
+- Python source-URL downloads match the Rust port. The body is streamed and
+  capped at 50 MiB, including when `Content-Length` is missing or smaller than
+  the body. A declared length above the cap is rejected before the body is
+  read. At most three redirects are followed, and only to the same host and
+  port. An `http` to `https` upgrade on the default ports is allowed.
+  Credentialed targets, other schemes, `https` to `http` downgrades, other
+  ports, and redirect loops are rejected. A redirect to another host that
+  previously succeeded now raises `ExtractionError`.
+
 ## [2.5.1] - 2026-12-04
 
 ### Added
