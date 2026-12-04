@@ -8,12 +8,16 @@ timing when that is known.
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-04
+
 ### Added
-- Tagged releases publish the Rust crate to crates.io and attach prebuilt
-  `openextract` CLI binaries (Linux x86_64 and aarch64, macOS x86_64 and
-  arm64, Windows x86_64) plus `SHA256SUMS` to the GitHub release. Publishing
-  the crate uses the `CARGO_REGISTRY_TOKEN` repository secret. A missing
-  secret fails that job only; the PyPI publish still completes.
+- First release that publishes the Rust crate to crates.io and attaches
+  prebuilt `openextract` CLI binaries to the GitHub release. v2.5.0 was tagged
+  before that workflow existed, so that release has neither. The archives are
+  Linux x86_64 and aarch64 (static musl), macOS x86_64 and arm64, and Windows
+  x86_64, plus `SHA256SUMS`. Publishing the crate uses the
+  `CARGO_REGISTRY_TOKEN` repository secret. A missing secret fails that job
+  only; the PyPI publish still completes.
 
 ## [2.5.0] - 2026-11-25
 
@@ -644,7 +648,8 @@ timing when that is known.
 ## [0.1.1] - 2025-09-10
 - Merge pull request #12 from Mellow-Artificial-Intelligence/new-release.
 
-[Unreleased]: https://github.com/Mellow-Artificial-Intelligence/openextract/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/Mellow-Artificial-Intelligence/openextract/compare/v2.5.1...HEAD
+[2.5.1]: https://github.com/Mellow-Artificial-Intelligence/openextract/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/Mellow-Artificial-Intelligence/openextract/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/Mellow-Artificial-Intelligence/openextract/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/Mellow-Artificial-Intelligence/openextract/compare/v2.2.0...v2.3.0

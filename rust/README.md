@@ -10,7 +10,7 @@ The crate version in `Cargo.toml` tracks the Python package version in `pyprojec
 
 ## Install
 
-The crate version matches the Python package. v2.5.0 was tagged before crate and binary publishing existed, so that GitHub release has neither. Later tags publish the `openextract` crate to crates.io and attach the archives below.
+The crate version matches the Python package. v2.5.0 was tagged before crate and binary publishing existed, so that GitHub release has neither. v2.5.1 is the first release that publishes this crate to crates.io and attaches the archives below.
 
 ### From this repository
 
@@ -44,7 +44,7 @@ openextract = { version = "2", default-features = false }
 
 ### Prebuilt binaries
 
-Each later tag attaches one archive per target and a `SHA256SUMS` file:
+Starting with v2.5.1, each tag attaches one archive per target and a `SHA256SUMS` file:
 
 | Target | Archive |
 | --- | --- |
