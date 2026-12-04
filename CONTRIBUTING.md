@@ -92,22 +92,37 @@ fails when they differ. Run `uv lock`, then from `rust/` run `cargo check` and c
 `Cargo.lock` if the crate's own version in the lockfile changed. Move the
 `[Unreleased]` notes in `CHANGELOG.md` into a dated section.
 
-After CI passes on `main`, `.github/workflows/release.yml` runs only when that
-version is new: there is no `v<version>` tag and PyPI does not have that version.
-It publishes the Python package to PyPI and creates the GitHub release. After Rust
-CI has passed for that commit, it publishes the `openextract` crate with
+Merging the version bump does not publish. After that commit is on `main`, add the
+`CARGO_REGISTRY_TOKEN` repository secret if it is not there yet, then push a tag
+`v<version>` that points at that commit:
+
+```bash
+git checkout main
+git pull
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+`.github/workflows/release.yml` runs on that tag. The tag name must match `version`
+in `pyproject.toml` and `rust/Cargo.toml`, and the tagged commit must be on `main`.
+The workflow waits until the CI workflow for that commit has passed, then publishes
+the Python package to PyPI and creates the GitHub release. After the Rust workflow
+for that commit has passed, it publishes the `openextract` crate with
 `cargo publish --locked` and attaches prebuilt CLI archives and `SHA256SUMS`. The
 targets are `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`,
 `x86_64-apple-darwin`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`. Linux
 archives are static musl binaries. The Windows archive is built with the static CRT.
 
-Publishing the crate reads the `CARGO_REGISTRY_TOKEN` repository secret. Create a
-crates.io API token that is allowed to publish a new crate (the first release
-creates `openextract`) and add the secret before merging a version bump. If the
-secret is missing, the crate job fails and names the secret. The PyPI publish and
-the GitHub release still finish. Add the secret, then re-run the failed jobs so
-they retry against the same commit. A fresh run of the whole workflow sees the
-version on PyPI and does not publish again.
+Do not push the tag before the version bump is on `main`. Pushing `v<version>` is
+what starts the release. PyPI trusted publishing is already configured for this
+workflow; the only release secret is `CARGO_REGISTRY_TOKEN`.
+
+Publishing the crate reads that secret. Create a crates.io API token that is
+allowed to publish a new crate (the first release creates `openextract`) and add
+it before pushing the tag. If the secret is missing, the crate job fails and names
+the secret. The PyPI publish and the GitHub release still finish. Add the secret,
+then re-run the failed jobs so they retry against the same commit. A fresh run of
+the whole workflow sees the version on PyPI and does not publish again.
 
 Check the finished release on PyPI, at
 `https://crates.io/crates/openextract/<version>`, and on the GitHub release

@@ -1,29 +1,27 @@
 name: Release
 
+# Pushing vX.Y.Z publishes that version. Merging a version bump does not.
+# The tag must point at the merged main commit and match pyproject.toml.
+
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
+  push:
+    tags:
+      # GitHub tag filters are globs, not regular expressions. "+" is literal,
+      # so a semver pattern has to be written with "*".
+      - "v*.*.*"
 
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
-  release:
-    if: >
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main'
+  prepare:
+    name: Check tag
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      id-token: write
+    timeout-minutes: 5
     outputs:
       publish: ${{ steps.check_release.outputs.publish }}
       version: ${{ steps.version.outputs.version }}
@@ -31,109 +29,127 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
+          fetch-depth: 0
 
-      - name: Get version from pyproject.toml
+      - name: Check tag matches package versions and is on main
         id: version
         run: |
+          set -euo pipefail
           VERSION=$(grep -Po '(?<=^version = ")[^"]*' pyproject.toml)
+          CRATE=$(grep -Po '(?<=^version = ")[^"]*' rust/Cargo.toml)
+          test -n "$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$VERSION" != "$CRATE" ]; then
+            echo "::error title=Version mismatch::pyproject.toml ${VERSION} != rust/Cargo.toml ${CRATE}."
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != "refs/tags/v${VERSION}" ]; then
+            echo "::error title=Tag does not match package version::${GITHUB_REF} does not match version ${VERSION}."
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error title=Tag is not on main::Push v${VERSION} on the merged main commit, not a side branch."
+            exit 1
+          fi
 
-      - name: Check if release exists
+      - name: Check if this version is already on PyPI
         id: check_release
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}"; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "Tag v${VERSION} already exists"
-            exit 0
-          fi
+          set -euo pipefail
           http_code=$(curl -sS -o /tmp/pypi.json -w "%{http_code}" \
             "https://pypi.org/pypi/openextract/${VERSION}/json")
           if [ "$http_code" = "200" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "Version ${VERSION} already exists on PyPI"
+            echo "Version ${VERSION} already exists on PyPI. This run will not publish again. Re-run failed jobs to retry a crate or binary upload from the same run."
           elif [ "$http_code" = "404" ]; then
-            echo "exists=false" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "PyPI lookup failed with HTTP ${http_code}"
             exit 1
           fi
 
-      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0
-        if: steps.check_release.outputs.exists == 'false'
-        with:
-          enable-cache: true
-
-      - name: Build package
-        if: steps.check_release.outputs.exists == 'false'
-        run: uv build
-
-      - name: Publish to PyPI
-        if: steps.check_release.outputs.exists == 'false'
-        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33  # v1.14.2
-
-      - name: Create GitHub Release
-        if: steps.check_release.outputs.exists == 'false'
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: ${{ steps.version.outputs.tag }}
-          generate_release_notes: true
-          target_commitish: ${{ github.event.workflow_run.head_sha }}
-
-  rust-ci:
-    name: Wait for Rust CI
-    needs: release
-    if: ${{ needs.release.result == 'success' && needs.release.outputs.publish == 'true' }}
+  wait-python:
+    name: Wait for CI
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       actions: read
       contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait until CI passes for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          bash .github/scripts/wait-for-workflow.sh ci.yml "CI" \
+            "PyPI was not published and the GitHub release was not created."
+
+  wait-rust:
+    name: Wait for Rust CI
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - name: Wait until Rust CI passes for this commit
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          SHA: ${{ github.sha }}
         run: |
-          set -euo pipefail
-          # Python CI triggers this workflow. Crate publish and binary upload wait
-          # until the Rust workflow for the same commit has actually passed.
-          for attempt in $(seq 1 60); do
-            line=$(gh run list \
-              --repo "$GITHUB_REPOSITORY" \
-              --workflow rust.yml \
-              --commit "$SHA" \
-              --limit 1 \
-              --json status,conclusion,url \
-              --jq '.[0] | "\(.status // "missing")\t\(.conclusion // "-")\t\(.url // "-")"')
-            IFS=$'\t' read -r status conclusion url <<< "$line"
-            echo "Rust CI attempt ${attempt}: status=${status} conclusion=${conclusion} ${url}"
-            case "$status" in
-              completed)
-                if [ "$conclusion" = "success" ]; then
-                  exit 0
-                fi
-                echo "::error title=Rust CI ${conclusion}::The crate was not published and CLI binaries were not uploaded because Rust CI finished with ${conclusion} for ${SHA}. ${url}"
-                exit 1
-                ;;
-            esac
-            sleep 30
-          done
-          echo "::error title=Timed out waiting for Rust CI::No successful Rust CI run appeared for ${SHA} within 30 minutes."
-          exit 1
+          bash .github/scripts/wait-for-workflow.sh rust.yml "Rust CI" \
+            "The crate was not published and CLI binaries were not uploaded."
+
+  release:
+    needs: [prepare, wait-python]
+    if: needs.prepare.outputs.publish == 'true' && needs.wait-python.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0
+        with:
+          enable-cache: true
+
+      - name: Build package
+        run: uv build
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33  # v1.14.2
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64  # v3.0.3
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
 
   crates:
     name: Publish crate
-    needs: [release, rust-ci]
-    if: ${{ needs.release.result == 'success' && needs.rust-ci.result == 'success' && needs.release.outputs.publish == 'true' }}
+    needs: [prepare, release, wait-rust]
+    if: needs.prepare.outputs.publish == 'true' && needs.release.result == 'success' && needs.wait-rust.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -149,7 +165,6 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
       - name: Read pinned toolchain
@@ -171,7 +186,7 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
           RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.channel }}
-          VERSION: ${{ needs.release.outputs.version }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
           set +e
@@ -191,8 +206,8 @@ jobs:
 
   binaries:
     name: CLI (${{ matrix.target }})
-    needs: release
-    if: ${{ needs.release.result == 'success' && needs.release.outputs.publish == 'true' }}
+    needs: [prepare, wait-python]
+    if: needs.prepare.outputs.publish == 'true' && needs.wait-python.result == 'success'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -219,13 +234,12 @@ jobs:
         shell: bash
     env:
       TARGET: ${{ matrix.target }}
-      VERSION: ${{ needs.release.outputs.version }}
+      VERSION: ${{ needs.prepare.outputs.version }}
       RUSTFLAGS: ${{ matrix.rustflags }}
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
       - name: Read pinned toolchain
@@ -264,8 +278,8 @@ jobs:
 
   attach:
     name: Attach CLI binaries
-    needs: [release, rust-ci, binaries]
-    if: ${{ needs.release.result == 'success' && needs.rust-ci.result == 'success' && needs.binaries.result == 'success' && needs.release.outputs.publish == 'true' }}
+    needs: [prepare, release, wait-rust, binaries]
+    if: needs.prepare.outputs.publish == 'true' && needs.release.result == 'success' && needs.wait-rust.result == 'success' && needs.binaries.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -280,10 +294,20 @@ jobs:
       - name: Checksum and upload release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
-          VERSION: ${{ needs.release.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
+          for attempt in $(seq 1 12); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" -eq 12 ]; then
+              echo "::error title=GitHub release not found::${TAG} was not available to attach CLI binaries."
+              exit 1
+            fi
+            sleep 5
+          done
           flat="${RUNNER_TEMP}/cli-assets"
           mkdir -p "$flat"
           find dist -type f \( -name 'openextract-*.tar.gz' -o -name 'openextract-*.zip' \) -exec cp {} "$flat/" \;

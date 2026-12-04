@@ -1,6 +1,6 @@
 [project]
 name = "openextract"
-version = "2.5.0"
+version = "2.5.1"
 description = "Extract structured data from documents, images, audio, and video using LLMs"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -57,7 +57,7 @@ python-version = "3.12"
 # Supply-chain embargo: refuse any package version published after this date.
 # This bought us protection during the Mistral package compromise. Upgrades are
 # manual: move the date to at least 24 hours ago, then run `uv lock --upgrade`.
-exclude-newer = "2026-10-14T00:00:00Z"
+exclude-newer = "2026-12-03T00:00:00Z"
 
 [tool.ruff]
 line-length = 100
@@ -71,6 +71,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "fixture-scope"
 markers = ["live: opt-in provider API calls (requires --live and provider credentials)"]
 
 [tool.coverage.run]
