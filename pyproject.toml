@@ -25,7 +25,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/Mellow-Artificial-Intelligence/openextract"
-Documentation = "https://mellow-artificial-intelligence.github.io/openextract/"
+Documentation = "https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/README.md"
 Repository = "https://github.com/Mellow-Artificial-Intelligence/openextract"
 Issues = "https://github.com/Mellow-Artificial-Intelligence/openextract/issues"
 Changelog = "https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/CHANGELOG.md"

@@ -71,6 +71,8 @@ progress::-moz-progress-bar { background: var(--ink); }
 .quickstart p:not(.label) { max-width: 40ch; margin: 18px 0 0; color: var(--muted); }
 .quickstart h2 { margin-top: 18px; }
 .quickstart code { color: var(--ink); }
+.quickstart p a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.quickstart p a:hover { color: var(--accent); }
 .command { display: flex; align-items: baseline; gap: 14px; width: fit-content; margin-top: 32px; padding-bottom: 10px; border-bottom: 1px solid var(--faint); font-size: 14px; }
 .command > span { color: var(--muted); }
 .command button { color: var(--muted); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; }
