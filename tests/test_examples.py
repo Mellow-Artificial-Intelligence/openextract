@@ -16,9 +16,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "examples/fixtures/invoice.txt"
 EXPECTED = {"vendor": "Acme Paper Co.", "total": "120.00", "currency": "USD"}
 README_EXAMPLES = re.findall(r"```python\n(.*?)```", (ROOT / "README.md").read_text(), re.S)
+LANDING = (ROOT / "docs/index.html").read_text()
 LANDING_SNIPPET = re.search(
     r'aria-label="Python extraction example"><code>(.*?)</code>',
-    (ROOT / "docs/index.html").read_text(),
+    LANDING,
     re.S,
 )[1]
 # The landing page wraps tokens in highlighting spans; strip them to get runnable code.
@@ -71,10 +72,19 @@ def test_readme_examples_are_valid_python(code):
     compile(code, "README.md", "exec")
 
 
+def test_landing_links_and_controls_have_targets():
+    ids = re.findall(r' id="([^"]+)"', LANDING)
+    assert len(ids) == len(set(ids))
+    for target in re.findall(r'(?:href="#|data-copy="|aria-controls=")([^"]+)"', LANDING):
+        assert target in ids
+    for url in re.findall(r'(?:src|href)="([^"]+)"', LANDING):
+        if not url.startswith(("#", "https://")):
+            assert (ROOT / "docs" / url.partition("#")[0]).is_file(), url
+
+
 def test_front_door_mentions_the_rust_cli_recipes_and_reporting():
     readme = (ROOT / "README.md").read_text()
     security = (ROOT / "SECURITY.md").read_text()
-    landing = (ROOT / "docs/index.html").read_text()
     recipes = (ROOT / "examples/recipes.py").read_text()
     assert "## CLI / Rust" in readme
     assert "cargo install --path rust" in readme
@@ -85,8 +95,8 @@ def test_front_door_mentions_the_rust_cli_recipes_and_reporting():
     assert "crates.io" in readme and "next release" in readme
     assert "https://crates.io" not in readme
     assert "/releases/download/" not in readme
-    assert "cargo install --path rust" in landing
-    assert "rust/README.md" in landing
+    assert "cargo install --path rust" in LANDING
+    assert "rust/README.md" in LANDING
     assert "security/advisories/new" in security
     assert "emailing the maintainers" not in security
     assert "50 MiB" in security

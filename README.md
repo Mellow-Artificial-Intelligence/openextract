@@ -1,6 +1,6 @@
 <div align="center">
 
-# openextract
+# [![openextract — Files in. Structure out.](https://raw.githubusercontent.com/Mellow-Artificial-Intelligence/openextract/main/docs/banner.webp)](https://mellow-artificial-intelligence.github.io/openextract/)
 
 **Extract structured data from documents, images, audio, and video using LLMs.**
 
@@ -10,11 +10,11 @@
 [![CI](https://github.com/Mellow-Artificial-Intelligence/openextract/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mellow-Artificial-Intelligence/openextract/actions/workflows/ci.yml)
 [![Rust CI](https://github.com/Mellow-Artificial-Intelligence/openextract/actions/workflows/rust.yml/badge.svg?branch=main)](https://github.com/Mellow-Artificial-Intelligence/openextract/actions/workflows/rust.yml)
 
-[Website](https://mellow-artificial-intelligence.github.io/openextract/) &middot; [PyPI](https://pypi.org/project/openextract/) &middot; [Changelog](CHANGELOG.md)
+[Quickstart](https://mellow-artificial-intelligence.github.io/openextract/#quickstart) &middot; [Python](#first-extraction) &middot; [Rust CLI](#cli--rust) &middot; [Providers](#providers) &middot; [PyPI](https://pypi.org/project/openextract/) &middot; [Changelog](CHANGELOG.md)
 
 </div>
 
-One function: give it a Pydantic schema, a model, and a source. You get back a validated instance.
+Pass a Pydantic schema, a model, and a source to `extract`. You get back a validated instance.
 
 ```bash
 uv add openextract  # or: pip install openextract
