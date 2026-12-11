@@ -29,8 +29,9 @@
   <header class="mast wrap" id="top">
     <a class="brand" href="#top"><img src="mark.svg" alt="" width="32" height="32">openextract</a>
     <nav aria-label="Project">
-      <a class="shortcut" href="#quickstart">Quickstart</a>
-      <a class="shortcut" href="https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/rust/README.md">Rust CLI</a>
+      <a href="https://pypi.org/project/openextract/">PyPI</a>
+      <a class="license" href="https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/LICENSE">MIT license</a>
+      <a class="changelog" href="https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/Mellow-Artificial-Intelligence/openextract#readme">Docs <svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
       <a class="github" href="https://github.com/Mellow-Artificial-Intelligence/openextract">
         <svg width="19" height="19" aria-hidden="true"><use href="brands.svg#github"/></svg>GitHub
@@ -38,56 +39,24 @@
     </nav>
   </header>
 
-  <main id="main">
-    <section class="hero" aria-labelledby="headline">
-      <div class="wrap">
-        <p class="label">Open-source Python library</p>
-        <h1 id="headline">Files in.<br><em>Structure out.</em></h1>
-        <p class="lede">Turn documents, images, audio, and video into validated Python objects with one function call.</p>
-        <div class="actions">
-          <a class="start" href="#quickstart">Get started
-            <svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14m-6-6 6 6 6-6"/></svg>
-          </a>
-          <div class="command">
-            <span aria-hidden="true">$</span> <code id="install">uv add openextract</code>
-            <button hidden data-copy="install" aria-label="Copy install command"><svg class="icon" aria-hidden="true"><use href="#copy"/></svg></button>
-          </div>
-        </div>
+  <main id="main" class="hero">
+    <div class="wrap">
+      <div class="intro">
+        <h1>Files in. <br><em>Structure out.</em></h1>
+        <p class="lede">Turn documents, images, audio, and video into structured data with one call.</p>
       </div>
-    </section>
 
-    <div class="providers wrap">
-      <span class="caption">Works with</span>
-      <span><svg aria-hidden="true"><use href="brands.svg#openai"/></svg>OpenAI</span>
-      <svg class="anthropic" role="img" aria-label="Anthropic"><use href="brands.svg#anthropic-text"/></svg>
-      <span class="gemini"><svg aria-hidden="true"><use href="brands.svg#gemini"/></svg>Gemini</span>
-      <span><svg aria-hidden="true"><use href="brands.svg#mistral"/></svg>Mistral</span>
-      <span><svg aria-hidden="true"><use href="brands.svg#openrouter"/></svg>OpenRouter</span>
-      <a href="https://github.com/Mellow-Artificial-Intelligence/openextract#providers">All providers <svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
-    </div>
-
-    <section class="quickstart" id="quickstart" aria-labelledby="example-heading">
-      <div class="wrap">
-        <div class="intro">
-          <p class="label">Quickstart</p>
-          <h2 id="example-heading">Your first <em>extraction.</em></h2>
-          <div class="languages" role="group" aria-label="Example language" hidden>
-            <button aria-controls="python" aria-pressed="true">Python</button>
-            <button aria-controls="rust" aria-pressed="false">Rust CLI</button>
-          </div>
+      <section id="quickstart" aria-label="Quickstart">
+        <div class="languages" role="radiogroup" aria-label="Example language">
+          <label><input type="radio" name="language" aria-controls="python" checked>Python</label>
+          <label><input type="radio" name="language" aria-controls="rust" aria-label="Rust CLI">Rust<span> CLI</span></label>
         </div>
-
         <article id="python" aria-label="Python quickstart">
-          <div class="instructions">
-            <p>Define the invoice fields in a Pydantic model. Pass the schema, model name, and source text to <code>extract</code>. You get an <code>Invoice</code> with a <code>Decimal</code> total.</p>
-            <p>Use Python 3.12+ and set <code>OPENAI_API_KEY</code>. Save the example as <code>invoice.py</code> and run <code>uv run python invoice.py</code>. This makes a paid request.</p>
-            <a href="https://github.com/Mellow-Artificial-Intelligence/openextract#usage">Python docs <svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
+          <div class="command">
+            <a href="https://github.com/Mellow-Artificial-Intelligence/openextract#first-extraction" title="Python quickstart"><code id="install">uv add openextract</code></a>
+            <button hidden data-copy="install" aria-label="Copy Python install command"><svg class="icon" aria-hidden="true"><use href="#copy"/></svg></button>
           </div>
           <div class="example">
-            <div class="file-head">
-              <span>invoice.py</span>
-              <button hidden data-copy="python-code" aria-label="Copy Python example"><svg class="icon" aria-hidden="true"><use href="#copy"/></svg></button>
-            </div>
             <pre id="python-code" tabindex="0" aria-label="Python extraction example"><code><span class="k">from</span> decimal <span class="k">import</span> <span class="t">Decimal</span>
 <span class="k">from</span> pydantic <span class="k">import</span> <span class="t">BaseModel</span>
 <span class="k">from</span> openextract <span class="k">import</span> <span class="f">extract</span>
@@ -95,45 +64,42 @@
 <span class="k">class</span> <span class="t">Invoice</span>(<span class="t">BaseModel</span>):
     total: <span class="t">Decimal</span>
 
-invoice = <span class="f">extract</span>(
-    <span class="t">Invoice</span>,
-    <span class="s">"openai:gpt-6.1-sol"</span>,
-    <span class="s">"Total due: 120.00"</span>,
-)
-<span class="f">print</span>(invoice.total)</code></pre>
-            <div class="output"><span>Output</span><samp>120.00</samp></div>
+model = <span class="s">"openai:gpt-6.1-sol"</span>
+text = <span class="s">"Total due: 120.00"</span>
+invoice = <span class="f">extract</span>(<span class="t">Invoice</span>, model, text)
+<span class="f">print</span>(invoice.total)  <span class="comment"># 120.00</span></code></pre>
           </div>
         </article>
 
         <article id="rust" aria-label="Rust CLI quickstart">
-          <div class="instructions">
-            <p>From a clone of the repository, install the CLI with <code>cargo install --path rust</code>.</p>
-            <p>Set <code>OPENAI_API_KEY</code>, then specify a field with <code>-f</code> and pass the invoice text with <code>--text</code>. The command makes a paid request and prints JSON.</p>
-            <a href="https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/rust/README.md">Rust CLI docs <svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
+          <div class="command">
+            <a href="https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/rust/README.md#install" title="Install from a clone of the repository"><code id="rust-install">cargo install --path rust</code></a>
+            <button hidden data-copy="rust-install" aria-label="Copy Rust install command"><svg class="icon" aria-hidden="true"><use href="#copy"/></svg></button>
           </div>
           <div class="example">
-            <div class="file-head">
-              <span>Terminal</span>
-              <button hidden data-copy="rust-code" aria-label="Copy CLI example"><svg class="icon" aria-hidden="true"><use href="#copy"/></svg></button>
-            </div>
-            <pre id="rust-code" tabindex="0" aria-label="CLI extraction example"><code>openextract <span class="k">--compact</span> \
-  <span class="k">-m</span> <span class="s">openai:gpt-6.1-sol</span> \
-  <span class="k">-f</span> <span class="s">total:number</span> \
+            <pre id="rust-code" tabindex="0" aria-label="CLI extraction example"><code><span class="f">openextract</span> \
+  <span class="k">--model</span> <span class="s">openai:gpt-6.1-sol</span> \
+  <span class="k">--field</span> <span class="s">total:number</span> \
   <span class="k">--text</span> <span class="s">"Total due: 120.00"</span></code></pre>
-            <div class="output"><span>Output</span><samp>{"total":120.0}</samp></div>
+            <pre aria-label="JSON output"><span class="comment"># Output</span>
+<samp>{
+  <span class="s">"total"</span>: 120.0
+}</samp></pre>
           </div>
         </article>
-      </div>
-    </section>
+      </section>
+    </div>
+    <div class="wave" aria-hidden="true"></div>
   </main>
 
-  <footer class="wrap">
-    <a class="brand" href="#top"><img src="mark.svg" width="24" height="24" alt="">openextract</a>
-    <nav aria-label="Resources">
-      <a href="https://pypi.org/project/openextract/">PyPI</a>
-      <a href="https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/CHANGELOG.md">Changelog</a>
-      <a href="https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/LICENSE">MIT license</a>
-    </nav>
+  <footer class="providers wrap">
+    <span class="caption">Works with</span>
+    <span><svg aria-hidden="true"><use href="brands.svg#openai"/></svg>OpenAI</span>
+    <svg class="anthropic" role="img" aria-label="Anthropic"><use href="brands.svg#anthropic-text"/></svg>
+    <span class="gemini"><svg aria-hidden="true"><use href="brands.svg#gemini"/></svg>Gemini</span>
+    <span><svg aria-hidden="true"><use href="brands.svg#mistral"/></svg>Mistral</span>
+    <span><svg aria-hidden="true"><use href="brands.svg#openrouter"/></svg>OpenRouter</span>
+    <a href="https://github.com/Mellow-Artificial-Intelligence/openextract#providers">All providers <svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
   </footer>
 </body>
 </html>
