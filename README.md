@@ -95,7 +95,7 @@ or a URL.
 | `instructions` | Optional guidance for this call. |
 | `media_type` | Overrides detection. Text defaults to `text/plain`; otherwise the file extension, the URL's `Content-Type`, then the leading bytes decide. |
 | `client` | Your own `httpx.Client` (or `httpx.AsyncClient`) for model requests. It stays open. Source URLs are fetched separately, without model credentials. |
-| `include_metadata` | Returns an [`ExtractionResult`](#openrouter-extractions) with OpenRouter Extractions. |
+| `include_metadata` | OpenRouter Extractions only. Set to `True` to return an [`ExtractionResult`](#openrouter-extractions) with provider metadata. |
 
 ```python
 from pathlib import Path
@@ -282,9 +282,14 @@ print(result.data.total)
 print(result.answers["invoice_number"].get("span"))
 ```
 
-Without `include_metadata`, the call returns the validated instance as usual. With
-it, `ExtractionResult.data` holds the instance, `answers` the provider's answer for
-each field, and `metadata` the rest of the response, such as usage. If OpenRouter
+Source spans and confidence are available only with the OpenRouter Extractions API
+and `include_metadata=True`, when the provider returns them. Without the option,
+extractions return only the validated instance. Other APIs return the validated
+instance and reject `include_metadata=True`.
+
+With metadata enabled, `ExtractionResult.data` holds the instance, `answers` the
+provider's answer for each field, and `metadata` the rest of the response, such as
+usage. If OpenRouter
 read only part of the source, the default call raises `SchemaValidationError`; with
 metadata, check `result.metadata.get("truncated")` instead.
 

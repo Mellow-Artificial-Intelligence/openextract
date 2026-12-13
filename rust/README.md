@@ -127,6 +127,10 @@ openextract -m anthropic:claude-sonnet-5-5 \
 
 ### Specialized APIs
 
+`--include-metadata` works only with the OpenRouter Extractions API. It includes
+source spans and confidence when the provider returns them. Without the flag,
+the CLI prints only the validated JSON. Other APIs reject the flag.
+
 ```bash
 # Closed-set Decisions API
 openextract -m openai-decisions:gpt-6-luna \
