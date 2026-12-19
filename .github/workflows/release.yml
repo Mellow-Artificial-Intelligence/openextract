@@ -115,14 +115,17 @@ jobs:
           bash .github/scripts/wait-for-workflow.sh rust.yml "Rust CI" \
             "The crate was not published and CLI binaries were not uploaded."
 
-  release:
+  build-python:
+    name: Build Python distributions
     needs: [prepare, wait-python]
     if: needs.prepare.outputs.publish == 'true' && needs.wait-python.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write
-      id-token: write
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      digest: ${{ steps.checksum.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -134,6 +137,57 @@ jobs:
 
       - name: Build package
         run: uv build
+
+      - name: Checksum Python distributions
+        id: checksum
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          test -f dist/*.whl
+          test -f dist/*.tar.gz
+          digest=$(sha256sum dist/* | sha256sum | cut -d ' ' -f 1)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Python distributions
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: python-dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    needs: [prepare, wait-python, build-python]
+    if: needs.prepare.outputs.publish == 'true' && needs.wait-python.result == 'success' && needs.build-python.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - name: Require Python build artifact
+        env:
+          ARTIFACT_ID: ${{ needs.build-python.outputs.artifact-id }}
+        run: test -n "$ARTIFACT_ID"
+
+      - name: Download Python distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-python.outputs.artifact-id }}
+          path: dist
+          digest-mismatch: error
+
+      - name: Verify Python distributions
+        env:
+          EXPECTED_DIGEST: ${{ needs.build-python.outputs.digest }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          digest=$(sha256sum dist/* | sha256sum | cut -d ' ' -f 1)
+          test "$digest" = "$EXPECTED_DIGEST"
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
