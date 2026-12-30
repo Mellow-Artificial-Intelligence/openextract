@@ -27,6 +27,12 @@ timing when that is known.
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
 
+### Fixed
+- The Rust CLI writes `--output` through a temporary file and rename, so a
+  failed write no longer truncates an existing result file. `--output` is
+  rejected when it refers to the input document or schema file, including
+  equivalent paths, symlinks, and hard links.
+
 ### Security
 - Python source-URL downloads match the Rust port. The body is streamed and
   capped at 50 MiB, including when `Content-Length` is missing or smaller than
