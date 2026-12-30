@@ -1,8 +1,9 @@
-"""Mistral OCR document annotation: a PDF in, an annotation validated against the schema out."""
+"""Mistral OCR annotations: a PDF or image in, a schema-validated annotation out."""
 
 import base64
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 
 import httpx
 import pytest
@@ -14,6 +15,22 @@ from tests.helpers import configured, output
 PDF = b"%PDF-1.7\nscanned invoice fixture"
 PDF_URL = "https://example.com/scan.pdf"
 PDF_DATA_URI = "data:application/pdf;base64," + base64.b64encode(PDF).decode()
+PNG = b"\x89PNG\r\n\x1a\ninvoice fixture"
+JPEG = b"\xff\xd8\xffinvoice fixture"
+PNG_URL = "https://example.com/receipt.png"
+FIXTURES = Path(__file__).parent / "fixtures" / "invoices"
+# Formats Mistral OCR documents for image_url inputs.
+IMAGE_INPUTS = [
+    ("image/jpeg", JPEG),
+    ("image/png", PNG),
+    ("image/avif", b"avif-fixture"),
+    ("image/tiff", b"II*\x00tiff-fixture"),
+    ("image/gif", b"GIF89a-fixture"),
+    ("image/heif", b"heif-fixture"),
+    ("image/heic", b"heic-fixture"),
+    ("image/bmp", b"BMfixture"),
+    ("image/webp", b"RIFF\x00\x00\x00\x00WEBPfixture"),
+]
 ANNOTATION = output("mistral-ocr", {"issued": "2026-11-14", "total": "42.50"})
 
 
@@ -64,6 +81,36 @@ async def test_annotates_a_pdf_from_bytes_a_path_or_a_url(
     assert body["bbox_annotation_format"] is None
 
 
+@pytest.mark.parametrize(("media_type", "data"), IMAGE_INPUTS)
+async def test_annotates_supported_image_formats(run, provider, media_type, data):
+    provider.reply(ANNOTATION)
+    result = await run(Invoice, ocr(), data, media_type=media_type)
+    assert result == Invoice(issued=date(2026, 11, 14), total=Decimal("42.50"))
+    body = provider.bodies[0]
+    data_uri = f"data:{media_type};base64," + base64.b64encode(data).decode()
+    assert body["document"] == {"type": "image_url", "image_url": data_uri}
+    assert body["document_annotation_format"]["json_schema"]["name"] == "extract"
+
+
+@pytest.mark.parametrize("source_kind", ["bytes", "path", "url"])
+async def test_annotates_a_png_from_bytes_a_path_or_a_url(run, provider, monkeypatch, source_kind):
+    png = (FIXTURES / "invoice.png").read_bytes()
+    png_uri = "data:image/png;base64," + base64.b64encode(png).decode()
+
+    def download_then_annotate(request):
+        if request.method == "GET":
+            assert request.url == PNG_URL
+            return httpx.Response(200, content=png, headers={"content-type": "image/png"})
+        return httpx.Response(200, json={**ANNOTATION, "pages": []})
+
+    provider.reply(download_then_annotate)
+    monkeypatch.setenv("MISTRAL_API_KEY", "test-key")
+    source = {"bytes": png, "path": FIXTURES / "invoice.png", "url": PNG_URL}[source_kind]
+    result = await run(Invoice, ocr(), source)
+    assert result.total == Decimal("42.50")
+    assert provider.bodies[0]["document"] == {"type": "image_url", "image_url": png_uri}
+
+
 @pytest.mark.parametrize(
     "payload",
     [
@@ -97,9 +144,9 @@ async def test_provider_error_raises_model_error(run, provider, status):
         await run(Invoice, ocr(), PDF)
 
 
-@pytest.mark.parametrize("media_type", ["text/plain", "image/png", "audio/wav"])
-def test_only_pdf_is_supported(media_type):
-    with pytest.raises(ValueError, match="only PDF"):
+@pytest.mark.parametrize("media_type", ["text/plain", "image/svg+xml", "audio/wav"])
+def test_unsupported_media_is_rejected(media_type):
+    with pytest.raises(ValueError, match="does not support"):
         extract(Invoice, ocr(), b"data", media_type=media_type)
 
 

@@ -11,6 +11,9 @@ timing when that is known.
 ### Added
 - Bedrock Converse sends DOC, DOCX, XLS, and XLSX as document blocks, matching
   the formats the API accepts. PPT, PPTX, and OpenDocument stay unsupported.
+- Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
+  for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
+  are sent as `image_url`; PDFs still use `document_url`.
 - An opt-in invoice extraction eval (`scripts/eval_invoices.py`) scores the
   frozen fixtures field by field using the existing live harness models.
   Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
@@ -49,9 +52,11 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
-- The wheel size cap is 41,000 bytes. `main` with Bedrock video measures 39,818
-  bytes; this branch measures 39,939. Installed package size is 113,994 bytes,
-  under the 120,000-byte package cap.
+- The wheel size cap is 41,000 bytes. After merging current `main`, the wheel
+  measures 40,209 bytes and the installed package measures 114,985 bytes.
+- Validation retries reuse the loaded source encoding and adapted request schema
+  from the first attempt. Request bodies stay the same, and the cached encoding
+  is dropped when the extraction finishes.
 - Together reuses the Chat Completions builder and readers. Installed size is
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.
