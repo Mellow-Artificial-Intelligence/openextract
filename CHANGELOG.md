@@ -9,6 +9,12 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
+  uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
+  reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
+  locally. The key is read from `TOGETHER_API_KEY`.
+- The installed-package size cap is 112,000 bytes. `main` measures 107,235
+  bytes; this provider lands at about 110,000.
 - The README documents which adapters encode which input formats. A test fails
   when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site
@@ -24,6 +30,9 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Pull requests that change the Rust crate, CLI packaging script, or release
+  workflow build a Linux musl CLI archive, check its contents and checksum,
+  and run the packaged binary. The check does not publish and needs no secrets.
 - A weekly Dependency audit workflow scans the locked Rust and Python graphs
   for known security advisories. Dependabot also opens grouped weekly pull
   requests for Cargo updates under `rust/`.
@@ -55,8 +64,21 @@ timing when that is known.
   and the Rust crate. These failures still fail immediately without a validation
   retry. Error messages omit candidate text, finish messages, and other document
   content.
+- HEIC, HEIF, AVIF, and M4A files are classified from their ISO-BMFF `ftyp`
+  brands in both the Python library and the Rust crate. Those files share the
+  MP4 container, so leading-byte detection previously labeled them `video/mp4`.
+  Other `ftyp` files stay `video/mp4`.
+
+### Fixed
+- The Rust CLI writes `--output` through a temporary file and rename, so a
+  failed write no longer truncates an existing result file. `--output` is
+  rejected when it refers to the input document or schema file, including
+  equivalent paths, symlinks, and hard links.
 
 ### Security
+- After the release build jobs finish, separate jobs sign GitHub artifact
+  attestations for the Python wheel and source distribution and for each CLI
+  archive. Users can verify a downloaded file with `gh attestation verify`.
 - Python source-URL downloads must finish within 30 seconds. HTTPX's 30 second
   timeout still applies to each connect, read, write, and pool wait, and a
   separate deadline now covers the whole download, including redirects. A
