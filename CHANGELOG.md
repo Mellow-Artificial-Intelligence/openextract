@@ -24,6 +24,11 @@ timing when that is known.
   stay on the manual `exclude-newer` embargo.
 
 ### Changed
+- Empty sources are rejected before any model request in the Python library
+  and the Rust crate/CLI. A source is empty when the loaded content has no
+  bytes, or when text is only whitespace. Non-text payloads with any bytes
+  are still sent. Python raises `ValueError`; Rust returns `InvalidConfig`
+  (CLI exit code `2`).
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
 

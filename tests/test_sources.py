@@ -30,9 +30,9 @@ def document(provider):
         "%PDF is literal text here",
         '{"total": 120.00}',
         "x" * 10000,
-        "",
+        "  Total due: 120.00  ",
     ],
-    ids=["plain", "unicode", "signature", "json", "long", "empty"],
+    ids=["plain", "unicode", "signature", "json", "long", "padded"],
 )
 async def test_strings_are_text(run, provider, source):
     assert await run(Invoice, configured(), source) == Invoice(total=42)
@@ -102,6 +102,101 @@ def test_sniffs_media_type(data, media_type):
 def test_uninferable_media_type_raises():
     with pytest.raises(ValueError, match="media_type"):
         extract(Invoice, configured(), b"\xff\xfe\x00\x01")
+
+
+@pytest.mark.parametrize(
+    "data,media_type,empty",
+    [
+        (b"", "text/plain", True),
+        (b"  \n\t", "text/plain", True),
+        (b"\xc2\xa0", "text/plain", True),
+        (b"Total due: 120.00", "text/plain", False),
+        (b"{}", "application/json", False),
+        (b"  \n", "application/json", True),
+        (b"", "application/pdf", True),
+        (b"  \n", "application/pdf", False),
+        (b"%PDF-1.7 fake", "application/pdf", False),
+        (b"", "image/png", True),
+        (b"\x89PNG....", "image/png", False),
+    ],
+    ids=[
+        "empty-text",
+        "whitespace-text",
+        "nbsp-text",
+        "plain-text",
+        "json",
+        "whitespace-json",
+        "empty-pdf",
+        "whitespace-pdf",
+        "pdf",
+        "empty-image",
+        "png",
+    ],
+)
+def test_empty_content_depends_on_bytes_and_text_whitespace(data, media_type, empty):
+    assert _content.Content(data, media_type).is_empty is empty
+
+
+@pytest.mark.parametrize(
+    "source,media_type",
+    [
+        ("", None),
+        ("  \n\t", None),
+        (b"", None),
+        (b" \n", None),
+        (b"", "application/pdf"),
+        (b"", "image/png"),
+    ],
+    ids=[
+        "empty-text",
+        "whitespace-text",
+        "empty-bytes",
+        "whitespace-bytes",
+        "empty-pdf",
+        "empty-png",
+    ],
+)
+async def test_empty_sources_are_rejected_before_a_model_request(run, provider, source, media_type):
+    kwargs = {} if media_type is None else {"media_type": media_type}
+    with pytest.raises(ValueError, match="The source is empty") as error:
+        await run(Invoice, configured(), source, **kwargs)
+    assert "Next step:" in str(error.value)
+    assert provider.requests == []
+
+
+async def test_empty_files_and_blank_text_files_are_rejected(run, provider, tmp_path):
+    empty_pdf = tmp_path / "empty.pdf"
+    empty_pdf.write_bytes(b"")
+    blank_text = tmp_path / "blank.txt"
+    blank_text.write_text("  \n")
+    whitespace_pdf = tmp_path / "spaces.pdf"
+    whitespace_pdf.write_bytes(b"  \n")
+
+    for path in (empty_pdf, blank_text):
+        with pytest.raises(ValueError, match="The source is empty"):
+            await run(Invoice, configured(), path)
+        assert provider.requests == []
+
+    await run(Invoice, configured(), whitespace_pdf)
+    assert document(provider)["type"] == "input_file"
+
+
+async def test_empty_url_bodies_are_rejected_without_a_model_request(run, provider):
+    def empty_text(request):
+        return httpx.Response(200, content=b"", headers={"content-type": "text/plain"})
+
+    def blank_text(request):
+        return httpx.Response(200, content=b" \n", headers={"content-type": "text/plain"})
+
+    def empty_pdf(request):
+        return httpx.Response(200, content=b"", headers={"content-type": "application/pdf"})
+
+    for handler in (empty_text, blank_text, empty_pdf):
+        provider.requests.clear()
+        provider.reply(handler)
+        with pytest.raises(ValueError, match="The source is empty"):
+            await run(Invoice, configured(), "https://example.com/empty")
+        assert [request.method for request in provider.requests] == ["GET"]
 
 
 @pytest.mark.parametrize(

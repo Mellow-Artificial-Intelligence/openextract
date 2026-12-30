@@ -87,6 +87,18 @@ class Content:
     def text(self) -> str:
         return self.data.decode("utf-8", errors="replace")
 
+    @property
+    def is_empty(self) -> bool:
+        """Whether there is nothing to extract.
+
+        Zero-length content is empty for every media type. Text is also empty
+        when it contains only whitespace. Non-text payloads with any bytes are
+        not empty, even if those bytes would be whitespace as text.
+        """
+        if not self.data:
+            return True
+        return self.is_text and not self.text.strip()
+
 
 def load(source: Source, media_type: str | None) -> Content:
     """Read text, a URL, bytes, or a path. An explicit ``media_type`` always wins.

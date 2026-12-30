@@ -9,7 +9,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from . import _decisions, _openrouter_extractions, _providers, _transport
-from ._content import PROMPT, Source, load, load_async
+from ._content import PROMPT, Content, Source, load, load_async
 from ._diagnostics import invalid_response_message, validation_details, validation_message
 from ._openrouter_extractions import ExtractionResult
 from .exceptions import SchemaValidationError
@@ -63,6 +63,7 @@ def extract[T: BaseModel](
     Use ``pathlib.Path`` or another ``os.PathLike`` object for local files.
     Text defaults to ``text/plain``. For files, URLs, and bytes, the media type
     is inferred from the name, URL headers, or content; ``media_type`` overrides it.
+    Empty sources raise ``ValueError`` before any model request.
 
     With OpenRouter Extractions, ``include_metadata=True`` returns an
     ``ExtractionResult`` with the validated data and provider metadata.
@@ -70,6 +71,7 @@ def extract[T: BaseModel](
     resolved = resolve(model)
     build_request, parse_response = _adapter(resolved, include_metadata)
     content = load(source, media_type)
+    _reject_empty(content)
     guidance = instructions
     attempt = 0
     context = nullcontext(client) if client is not None else httpx.Client()
@@ -124,6 +126,7 @@ async def extract_async[T: BaseModel](
     resolved = resolve(model)
     build_request, parse_response = _adapter(resolved, include_metadata)
     content = await load_async(source, media_type)
+    _reject_empty(content)
     guidance = instructions
     attempt = 0
     context = nullcontext(client) if client is not None else httpx.AsyncClient()
@@ -136,6 +139,15 @@ async def extract_async[T: BaseModel](
                 return parse_response(schema, resolved, payload)
             except _OUTPUT_ERRORS as exc:
                 guidance = _feedback(exc, attempt, resolved, instructions)
+
+
+def _reject_empty(content: Content) -> None:
+    """Refuse a loaded source that cannot produce a useful extraction."""
+    if content.is_empty:
+        raise ValueError(
+            "The source is empty.\n"
+            "Next step: Pass document text, or a non-empty file, URL, or bytes."
+        )
 
 
 def _adapter(model: ResolvedModel, include_metadata: bool) -> _Adapter:

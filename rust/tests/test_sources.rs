@@ -2,7 +2,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use openextract::content::{DOCUMENT_EXTENSIONS, load, sniff};
+use openextract::content::{Content, DOCUMENT_EXTENSIONS, load, sniff};
 use openextract::{Error, ExtractOptions, Source, extract, extract_with_options};
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -41,7 +41,7 @@ async fn test_strings_are_text_and_never_read_local_files() {
         "%PDF is literal text here",
         r#"{"total": 120.00}"#,
         long_text.as_str(),
-        "",
+        "  Total due: 120.00  ",
         "Cargo.toml", // exists on disk in rust/ — must still be treated as literal text!
     ];
 
@@ -59,6 +59,121 @@ async fn test_strings_are_text_and_never_read_local_files() {
 
     let content = load(Source::from("Total due: 120.00"), None).await.unwrap();
     assert_eq!(content.media_type, "text/plain");
+}
+
+#[test]
+fn test_empty_content_depends_on_bytes_and_text_whitespace() {
+    let cases: &[(&[u8], &str, bool)] = &[
+        (b"", "text/plain", true),
+        (b"  \n\t", "text/plain", true),
+        ("\u{00a0}".as_bytes(), "text/plain", true),
+        (b"Total due: 120.00", "text/plain", false),
+        (b"{}", "application/json", false),
+        (b"  \n", "application/json", true),
+        (b"", "application/pdf", true),
+        (b"  \n", "application/pdf", false),
+        (b"%PDF-1.7 fake", "application/pdf", false),
+        (b"", "image/png", true),
+        (b"\x89PNG....", "image/png", false),
+    ];
+    for (data, media_type, empty) in cases {
+        let content = Content {
+            data: data.to_vec(),
+            media_type: (*media_type).to_string(),
+        };
+        assert_eq!(content.is_empty(), *empty, "{media_type} {data:?}");
+    }
+}
+
+#[tokio::test]
+async fn test_empty_sources_are_rejected_before_a_model_request() {
+    let server = MockServer::start().await;
+    mount_json(&server, 200, output("responses", None)).await;
+    let model = configured(&server, "openai:test");
+
+    let cases: Vec<(Source, Option<&str>)> = vec![
+        (Source::from(""), None),
+        (Source::from("  \n\t"), None),
+        (Source::from(b"".as_slice()), None),
+        (Source::from(b" \n".as_slice()), None),
+        (Source::from(b"".as_slice()), Some("application/pdf")),
+        (Source::from(b"".as_slice()), Some("image/png")),
+    ];
+    for (source, media_type) in cases {
+        let mut options = ExtractOptions::new();
+        if let Some(media_type) = media_type {
+            options = options.with_media_type(media_type);
+        }
+        let err = extract_with_options::<Invoice>(model.clone(), source, options)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::InvalidConfig(_)));
+        let message = err.to_string();
+        assert!(message.contains("The source is empty"), "{message}");
+        assert!(message.contains("Next step:"), "{message}");
+        assert_eq!(err.exit_code(), 2);
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    let dir = tempdir().unwrap();
+    let empty_pdf = dir.path().join("empty.pdf");
+    std::fs::write(&empty_pdf, b"").unwrap();
+    let blank_text = dir.path().join("blank.txt");
+    std::fs::write(&blank_text, b"  \n").unwrap();
+    let whitespace_pdf = dir.path().join("spaces.pdf");
+    std::fs::write(&whitespace_pdf, b"  \n").unwrap();
+
+    for path in [&empty_pdf, &blank_text] {
+        let err = extract::<Invoice>(model.clone(), path.as_path(), None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::InvalidConfig(_)));
+        assert!(err.to_string().contains("The source is empty"));
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    let _: Invoice = extract(model, whitespace_pdf.as_path(), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        last_document(&recorded_bodies(&server).await)["type"],
+        "input_file"
+    );
+}
+
+#[tokio::test]
+async fn test_empty_url_bodies_are_rejected_without_a_model_request() {
+    let source_server = MockServer::start().await;
+    let model_server = MockServer::start().await;
+    mount_json(&model_server, 200, output("responses", None)).await;
+
+    let cases = [
+        ("/empty.txt", "text/plain", b"".as_slice()),
+        ("/blank.txt", "text/plain", b" \n".as_slice()),
+        ("/empty.pdf", "application/pdf", b"".as_slice()),
+    ];
+    for (route, content_type, body) in cases {
+        Mock::given(method("GET"))
+            .and(path(route))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", content_type)
+                    .set_body_bytes(body),
+            )
+            .mount(&source_server)
+            .await;
+        let err = extract::<Invoice>(
+            configured(&model_server, "openai:test"),
+            format!("{}{route}", source_server.uri()),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::InvalidConfig(_)));
+        assert!(err.to_string().contains("The source is empty"));
+    }
+    assert!(model_server.received_requests().await.unwrap().is_empty());
+    assert_eq!(source_server.received_requests().await.unwrap().len(), 3);
 }
 
 #[tokio::test]

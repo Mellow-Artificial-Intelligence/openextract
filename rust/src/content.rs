@@ -147,6 +147,18 @@ impl Content {
     pub fn text(&self) -> Cow<'_, str> {
         String::from_utf8_lossy(&self.data)
     }
+
+    /// Whether there is nothing to extract.
+    ///
+    /// Zero-length content is empty for every media type. Text is also empty
+    /// when it contains only whitespace. Non-text payloads with any bytes are
+    /// not empty, even if those bytes would be whitespace as text.
+    pub fn is_empty(&self) -> bool {
+        if self.data.is_empty() {
+            return true;
+        }
+        self.is_text() && self.text().trim().is_empty()
+    }
 }
 
 /// Look up the canonical file extension for a known document media type.
