@@ -46,8 +46,8 @@ own client and pass the bytes to `extract()`.
 ## Release artifacts
 
 The next release signs build provenance for the Python wheel and source
-distribution and for each CLI archive. Download the files, then verify them
-with the [GitHub CLI](https://cli.github.com/):
+distribution and for each CLI archive after those files are built. Download
+the files, then verify them with the [GitHub CLI](https://cli.github.com/):
 
 ```bash
 # Python distributions from PyPI

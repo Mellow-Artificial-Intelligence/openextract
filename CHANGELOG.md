@@ -50,9 +50,9 @@ timing when that is known.
   content.
 
 ### Security
-- Release builds sign GitHub artifact attestations for the Python wheel and
-  source distribution and for each CLI archive. Users can verify a downloaded
-  file with `gh attestation verify`.
+- After the release build jobs finish, separate jobs sign GitHub artifact
+  attestations for the Python wheel and source distribution and for each CLI
+  archive. Users can verify a downloaded file with `gh attestation verify`.
 - Python source-URL downloads must finish within 30 seconds. HTTPX's 30 second
   timeout still applies to each connect, read, write, and pool wait, and a
   separate deadline now covers the whole download, including redirects. A

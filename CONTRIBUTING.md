@@ -109,12 +109,15 @@ git push origin vX.Y.Z
 `.github/workflows/release.yml` runs on that tag. The tag name must match `version`
 in `pyproject.toml` and `rust/Cargo.toml`, and the tagged commit must be on `main`.
 The workflow waits until the CI workflow for that commit has passed, then builds
-the Python distributions, signs build provenance for the wheel and source
-distribution, and passes those files by artifact ID to the publishing job. That
-job checks the SHA-256 digest, publishes to PyPI, and creates the GitHub release.
-After the Rust workflow for that commit has passed, it publishes the
-`openextract` crate with `cargo publish --locked`. CLI archives are built and
-attested in separate jobs, then attached with `SHA256SUMS` by a later upload job.
+the Python distributions in a job that only has contents read access. A later
+job downloads those files, checks the SHA-256 digest, and signs build provenance
+for the wheel and source distribution. The publishing job downloads the same
+artifact ID, checks the digest again, publishes to PyPI, and creates the GitHub
+release. After the Rust workflow for that commit has passed, it publishes the
+`openextract` crate with `cargo publish --locked`. CLI archives are built in
+jobs that only have contents read access. Another job downloads those archives
+and signs their provenance, then a later upload job attaches them with
+`SHA256SUMS`.
 The targets are `x86_64-unknown-linux-musl`,
 `aarch64-unknown-linux-musl`, `x86_64-apple-darwin`, `aarch64-apple-darwin`, and
 `x86_64-pc-windows-msvc`. Linux archives are static musl binaries. The Windows
