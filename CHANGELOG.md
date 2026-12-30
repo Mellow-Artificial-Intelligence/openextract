@@ -14,6 +14,8 @@ timing when that is known.
   whose base64 encoding is 25 MB or larger, matching the Converse
   [`VideoSource`](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoSource.html)
   limit. Python now types `.3gp` and `.3gpp` files as `video/3gpp`.
+- The installed-package size cap is 116,000 bytes. Current `main` measures
+  112,132 bytes; this change measures 114,119 bytes.
 - Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
   uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
   reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
