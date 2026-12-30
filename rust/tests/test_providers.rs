@@ -946,4 +946,138 @@ async fn test_refusals_incomplete_thoughts_and_chat_natural_stop() {
         .await
         .unwrap();
     assert_eq!(inv.total, 42.0);
+
+    let gemini_stops = [
+        (
+            json!({
+                "promptFeedback": {
+                    "blockReason": "SAFETY",
+                    "blockReasonMessage": "Invoice SECRET-DOC total 999",
+                    "safetyRatings": [
+                        {"category": "HARM_CATEGORY_HATE_SPEECH", "blocked": true},
+                        {"category": "HARM_CATEGORY_HARASSMENT", "blocked": false},
+                        {"category": "not a token", "blocked": true},
+                        "skip"
+                    ]
+                },
+                "candidates": [{"content": {"parts": [{"text": "SECRET-DOC"}]}}]
+            }),
+            "Gemini blocked the prompt (SAFETY; categories: HARM_CATEGORY_HATE_SPEECH).",
+            "prompt meets the provider's safety policy",
+        ),
+        (
+            json!({
+                "candidates": [{
+                    "finishReason": "MAX_TOKENS",
+                    "finishMessage": "truncated SECRET-DOC",
+                    "content": {"parts": [{"text": "{\"total\": 1"}]}
+                }]
+            }),
+            "Gemini stopped generation (MAX_TOKENS).",
+            "Increase maxOutputTokens",
+        ),
+        (
+            json!({
+                "candidates": [{
+                    "finishReason": "SAFETY",
+                    "safetyRatings": [
+                        {"category": "HARM_CATEGORY_0", "blocked": true},
+                        {"category": "HARM_CATEGORY_1", "blocked": true},
+                        {"category": "HARM_CATEGORY_2", "blocked": true},
+                        {"category": "HARM_CATEGORY_3", "blocked": true},
+                        {"category": "HARM_CATEGORY_4", "blocked": true},
+                        {"category": "HARM_CATEGORY_5", "blocked": true}
+                    ],
+                    "content": {"parts": [{"text": "SECRET-DOC"}]}
+                }]
+            }),
+            "Gemini stopped generation (SAFETY; categories: HARM_CATEGORY_0, HARM_CATEGORY_1, HARM_CATEGORY_2, HARM_CATEGORY_3, HARM_CATEGORY_4).",
+            "output meets the provider's content policy",
+        ),
+        (
+            json!({"candidates": [{"finishReason": "MALFORMED_FUNCTION_CALL"}]}),
+            "Gemini stopped generation (MALFORMED_FUNCTION_CALL).",
+            "Simplify the extraction schema",
+        ),
+        (
+            json!({"candidates": [{"finishReason": "CONTINUATION"}]}),
+            "Gemini stopped generation (CONTINUATION).",
+            "Increase maxOutputTokens",
+        ),
+        (
+            json!({"candidates": [{"finishReason": "OTHER"}]}),
+            "Gemini stopped generation (OTHER).",
+            "inspect the Gemini finish reason",
+        ),
+        (
+            json!({"candidates": [{"finishReason": "SECRET-DOC leaked"}]}),
+            "Gemini stopped generation (unspecified).",
+            "inspect the Gemini finish reason",
+        ),
+        (
+            json!({"candidates": [{"content": {"parts": [{"text": "SECRET-DOC"}]}}]}),
+            "Gemini stopped generation (unspecified).",
+            "inspect the Gemini finish reason",
+        ),
+        (
+            json!({"promptFeedback": {"blockReason": "SECRET-DOC"}, "candidates": []}),
+            "Gemini returned no candidates.",
+            "returned no candidates",
+        ),
+        (
+            json!({"promptFeedback": "SECRET-DOC"}),
+            "Gemini returned no candidates.",
+            "returned no candidates",
+        ),
+        (
+            json!({
+                "candidates": [{
+                    "finishReason": "RECITATION",
+                    "safetyRatings": {"category": "SECRET-DOC"}
+                }]
+            }),
+            "Gemini stopped generation (RECITATION).",
+            "output meets the provider's content policy",
+        ),
+        (
+            json!({"candidates": [{"finishReason": 12}]}),
+            "Gemini stopped generation (unspecified).",
+            "inspect the Gemini finish reason",
+        ),
+    ];
+
+    for (payload, detail, hint) in gemini_stops {
+        let server = MockServer::start().await;
+        mount_json(&server, 200, payload).await;
+        let model = configured(&server, "google:test").with_validation_retries(1);
+        let err = extract::<Invoice>(model, b"SECRET-DOC".as_slice(), None)
+            .await
+            .unwrap_err();
+        let message = err.to_string();
+        assert!(
+            matches!(err, Error::SchemaValidation { .. }),
+            "expected schema validation, got {err:?}"
+        );
+        assert!(message.contains(detail), "{message}");
+        assert!(message.contains(hint), "{message}");
+        assert!(!message.contains("SECRET-DOC"), "{message}");
+        assert!(!message.contains("999"), "{message}");
+        assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+
+    let server = MockServer::start().await;
+    mount_json(&server, 200, json!({"candidates": "SECRET-DOC"})).await;
+    let err = extract::<Invoice>(
+        configured(&server, "google:test"),
+        b"SECRET-DOC".as_slice(),
+        None,
+    )
+    .await
+    .unwrap_err();
+    let message = err.to_string();
+    assert!(
+        message.contains("unexpected response structure"),
+        "{message}"
+    );
+    assert!(!message.contains("SECRET-DOC"), "{message}");
 }
