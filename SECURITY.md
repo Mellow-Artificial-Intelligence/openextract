@@ -19,6 +19,12 @@ open a public issue.
 
 We will acknowledge receipt within 48 hours and aim to provide a fix within 7 days for critical issues.
 
+## Dependency scanning
+
+The Dependency audit workflow checks `uv.lock` and `rust/Cargo.lock` for known
+advisories on pull requests, on pushes to `main`, and weekly. Python upgrades
+stay manual behind the `exclude-newer` embargo in `pyproject.toml`.
+
 ## URL inputs
 
 When `source` is an `http://` or `https://` URL, openextract downloads it with
