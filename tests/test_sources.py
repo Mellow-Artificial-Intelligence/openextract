@@ -294,6 +294,11 @@ def _chunks(mode, parts, pulled=None):
     return generate()
 
 
+async def _async_chunks(generate):
+    for part in generate():
+        yield part
+
+
 @pytest.mark.parametrize("mode", ["sync", "async"])
 @pytest.mark.parametrize(
     "start,location",
@@ -567,3 +572,110 @@ async def test_invalid_source_url_is_an_extraction_error(mode):
     with pytest.raises(ExtractionError, match="InvalidURL") as error:
         await _fetch(mode, "http://\x00")
     assert "\x00" not in str(error.value)
+
+
+class _Clock:
+    """A monotonic clock that tests can advance without sleeping."""
+
+    def __init__(self) -> None:
+        self.now = 1_000.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+
+def _install_clock(monkeypatch) -> _Clock:
+    clock = _Clock()
+    monkeypatch.setattr(_content.time, "monotonic", clock.monotonic)
+    return clock
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_slow_download_stops_at_the_overall_deadline(provider, mode, monkeypatch):
+    clock = _install_clock(monkeypatch)
+
+    def handler(request):
+        def generate():
+            yield b"hello"
+            clock.now += _content._URL_DEADLINE_SECONDS
+            yield b" world"
+
+        body = generate() if mode == "sync" else _async_chunks(generate)
+        return httpx.Response(200, content=body, headers={"content-type": "text/plain"})
+
+    provider.reply(handler)
+    with pytest.raises(ExtractionError, match="30 second deadline") as error:
+        await _fetch(mode, "https://example.com/slow.txt?token=private-token")
+    message = str(error.value)
+    assert "Could not fetch the source URL" in message
+    assert "custom timeout" in message
+    assert "private-token" not in message
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_redirects_count_against_the_download_deadline(provider, mode, monkeypatch):
+    clock = _install_clock(monkeypatch)
+
+    def handler(request):
+        clock.now += _content._URL_DEADLINE_SECONDS
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"location": "https://example.com/final.txt"})
+        return httpx.Response(200, content=b"too late", headers={"content-type": "text/plain"})
+
+    provider.reply(handler)
+    with pytest.raises(ExtractionError, match="30 second deadline"):
+        await _fetch(mode, "https://example.com/start?token=private-token")
+    assert [request.url.path for request in provider.requests] == ["/start"]
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_download_within_the_deadline_succeeds(provider, mode, monkeypatch):
+    clock = _install_clock(monkeypatch)
+
+    def handler(request):
+        def generate():
+            yield b"Total due: "
+            clock.now += _content._URL_DEADLINE_SECONDS / 2
+            yield b"120.00"
+
+        body = generate() if mode == "sync" else _async_chunks(generate)
+        return httpx.Response(200, content=body, headers={"content-type": "text/plain"})
+
+    provider.reply(handler)
+    content = await _fetch(mode, "https://example.com/ok.txt")
+    assert content.data == b"Total due: 120.00"
+    # Halfway through the budget, the next read cannot wait past the deadline.
+    assert provider.requests[0].extensions["timeout"]["read"] == pytest.approx(
+        _content._URL_DEADLINE_SECONDS / 2
+    )
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_timeout_after_the_deadline_reports_the_deadline(provider, mode, monkeypatch):
+    clock = _install_clock(monkeypatch)
+
+    def handler(request):
+        clock.now += _content._URL_DEADLINE_SECONDS
+        raise httpx.ReadTimeout("slow body", request=request)
+
+    provider.reply(handler)
+    with pytest.raises(ExtractionError, match="30 second deadline") as error:
+        await _fetch(mode, "https://example.com/stall.txt?token=private-token")
+    assert "private-token" not in str(error.value)
+    assert isinstance(error.value.__cause__, _content._FetchFailure)
+    assert isinstance(error.value.__cause__.__cause__, httpx.ReadTimeout)
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_timeout_before_the_deadline_keeps_the_timeout_error(provider, mode, monkeypatch):
+    _install_clock(monkeypatch)
+
+    def handler(request):
+        raise httpx.ReadTimeout("idle", request=request)
+
+    provider.reply(handler)
+    with pytest.raises(ExtractionError, match="ReadTimeout") as error:
+        await _fetch(mode, "https://example.com/idle.txt?token=private-token")
+    assert "deadline" not in str(error.value)
+    assert "private-token" not in str(error.value)
+    assert isinstance(error.value.__cause__, httpx.ReadTimeout)

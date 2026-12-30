@@ -3,6 +3,7 @@
 import base64
 import mimetypes
 import os
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -46,7 +47,11 @@ _SIGNATURES = {
     b"OggS": "audio/ogg",
 }
 _RIFF_FORMATS = {b"WEBP": "image/webp", b"WAVE": "audio/wav"}
+# HTTPX applies this to each connect, read, write, or pool wait, not to the
+# download as a whole. A peer that keeps sending data can otherwise run forever.
 _URL_TIMEOUT_SECONDS = 30.0
+# Wall-clock budget for the whole source download, including redirects.
+_URL_DEADLINE_SECONDS = 30.0
 # Largest source-URL response that will be buffered. Content-Length above this
 # is rejected before the body is read. The body is always streamed, so a missing
 # or short length cannot exceed the cap either.
@@ -93,7 +98,9 @@ def load(source: Source, media_type: str | None) -> Content:
 
     HTTP(S) URLs use a fresh client so model credentials are not sent. At most
     three redirects are followed, and only to the same host and port. Responses
-    larger than ``MAX_DOWNLOAD_BYTES`` (50 MiB) are rejected.
+    larger than ``MAX_DOWNLOAD_BYTES`` (50 MiB) are rejected. Each network wait
+    times out after 30 seconds, and the whole download must finish within 30
+    seconds.
     """
     if _is_url(source):
         with _fetch_errors():
@@ -133,30 +140,46 @@ def _fetch_sync(url: str, max_bytes: int) -> tuple[bytes, httpx.URL, str | None]
     original = httpx.URL(url)
     current = original
     history: list[httpx.URL] = []
-    with httpx.Client(follow_redirects=False, timeout=_URL_TIMEOUT_SECONDS) as client:
-        while True:
-            with client.stream("GET", current) as response:
-                history.append(response.url)
-                if response.is_redirect:
-                    current = _redirect_target(original, history, response)
-                    continue
-                response.raise_for_status()
-                return _read_sync(response, max_bytes), response.url, _header_media(response)
+    deadline = time.monotonic() + _URL_DEADLINE_SECONDS
+    try:
+        with httpx.Client(follow_redirects=False, timeout=_URL_TIMEOUT_SECONDS) as client:
+            while True:
+                timeout = min(_URL_TIMEOUT_SECONDS, _seconds_left(deadline))
+                with client.stream("GET", current, timeout=timeout) as response:
+                    history.append(response.url)
+                    if response.is_redirect:
+                        current = _redirect_target(original, history, response)
+                        continue
+                    response.raise_for_status()
+                    data = _read_sync(response, max_bytes, deadline)
+                    return data, response.url, _header_media(response)
+    except httpx.TimeoutException as exc:
+        _raise_if_deadline_passed(deadline, exc)
+        raise
 
 
 async def _fetch_async(url: str, max_bytes: int) -> tuple[bytes, httpx.URL, str | None]:
     original = httpx.URL(url)
     current = original
     history: list[httpx.URL] = []
-    async with httpx.AsyncClient(follow_redirects=False, timeout=_URL_TIMEOUT_SECONDS) as client:
-        while True:
-            async with client.stream("GET", current) as response:
-                history.append(response.url)
-                if response.is_redirect:
-                    current = _redirect_target(original, history, response)
-                    continue
-                response.raise_for_status()
-                return await _read_async(response, max_bytes), response.url, _header_media(response)
+    deadline = time.monotonic() + _URL_DEADLINE_SECONDS
+    try:
+        async with httpx.AsyncClient(
+            follow_redirects=False, timeout=_URL_TIMEOUT_SECONDS
+        ) as client:
+            while True:
+                timeout = min(_URL_TIMEOUT_SECONDS, _seconds_left(deadline))
+                async with client.stream("GET", current, timeout=timeout) as response:
+                    history.append(response.url)
+                    if response.is_redirect:
+                        current = _redirect_target(original, history, response)
+                        continue
+                    response.raise_for_status()
+                    data = await _read_async(response, max_bytes, deadline)
+                    return data, response.url, _header_media(response)
+    except httpx.TimeoutException as exc:
+        _raise_if_deadline_passed(deadline, exc)
+        raise
 
 
 def _redirect_target(
@@ -232,20 +255,47 @@ def _header_media(response: httpx.Response) -> str | None:
     return header
 
 
-def _read_sync(response: httpx.Response, max_bytes: int) -> bytes:
+def _read_sync(response: httpx.Response, max_bytes: int, deadline: float) -> bytes:
     _reject_declared_length(response, max_bytes)
     body = bytearray()
+    _cap_read_timeout(response, deadline)
     for chunk in response.iter_bytes():
         _add_chunk(body, chunk, max_bytes)
+        _cap_read_timeout(response, deadline)
     return bytes(body)
 
 
-async def _read_async(response: httpx.Response, max_bytes: int) -> bytes:
+async def _read_async(response: httpx.Response, max_bytes: int, deadline: float) -> bytes:
     _reject_declared_length(response, max_bytes)
     body = bytearray()
+    _cap_read_timeout(response, deadline)
     async for chunk in response.aiter_bytes():
         _add_chunk(body, chunk, max_bytes)
+        _cap_read_timeout(response, deadline)
     return bytes(body)
+
+
+def _seconds_left(deadline: float) -> float:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise _deadline_exceeded()
+    return left
+
+
+def _cap_read_timeout(response: httpx.Response, deadline: float) -> None:
+    """Keep the next body read from waiting past the overall deadline."""
+    response.request.extensions["timeout"]["read"] = min(
+        _URL_TIMEOUT_SECONDS, _seconds_left(deadline)
+    )
+
+
+def _raise_if_deadline_passed(deadline: float, exc: httpx.TimeoutException) -> None:
+    if time.monotonic() >= deadline:
+        raise _deadline_exceeded() from exc
+
+
+def _deadline_exceeded() -> _FetchFailure:
+    return _FetchFailure(f"download exceeded the {_URL_DEADLINE_SECONDS:g} second deadline")
 
 
 def _reject_declared_length(response: httpx.Response, max_bytes: int) -> None:
