@@ -26,6 +26,9 @@ timing when that is known.
 ### Changed
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
+- The release workflow now requires the `CARGO_REGISTRY_TOKEN` repository
+  secret before publishing to PyPI or creating the GitHub release. A missing
+  crates.io credential fails the run without publishing.
 
 ### Security
 - Python source-URL downloads match the Rust port. The body is streamed and
