@@ -13,8 +13,6 @@ timing when that is known.
   uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
   reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
   locally. The key is read from `TOGETHER_API_KEY`.
-- The installed-package size cap is 112,000 bytes. `main` measures 107,235
-  bytes; this provider lands at about 110,000.
 - The README documents which adapters encode which input formats. A test fails
   when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site
@@ -41,9 +39,10 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
-- The installed-package size cap is 116,000 bytes. Current `main` measures
-  112,132 bytes, already over the previous 112,000-byte cap. This change
-  measures 114,228 bytes after charset and BOM decoding.
+- Together reuses the Chat Completions builder and readers. Installed size is
+  111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
+  and Bedrock document support can land without another emergency bump.
+  `package_bytes` includes METADATA, which embeds the README.
 - Text sources are decoded from a byte order mark when one is present, then
   from a charset declared on `media_type` or the URL `Content-Type`, then as
   UTF-8. Invalid sequences raise `ValueError` in Python and `InvalidConfig` in
