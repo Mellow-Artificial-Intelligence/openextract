@@ -14,6 +14,18 @@ const TOOL_DESCRIPTION: &str = "Return the extracted information.";
 const INCOMPLETE: &str = "The model response was not completed.";
 const INCOMPLETE_TOOL_CALL: &str = "The model did not complete the extraction tool call.";
 const WEB_IMAGES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
+// Mistral OCR image formats from https://docs.mistral.ai/resources/known-limitations
+const MISTRAL_OCR_IMAGES: &[&str] = &[
+    "image/jpeg",
+    "image/png",
+    "image/avif",
+    "image/tiff",
+    "image/gif",
+    "image/heif",
+    "image/heic",
+    "image/bmp",
+    "image/webp",
+];
 
 const GEMINI_OUTPUT_SETTINGS: &[&str] = &[
     "responseMimeType",
@@ -688,21 +700,20 @@ fn build_mistral_ocr(
     content: &Content,
     instructions: Option<&str>,
 ) -> Result<(String, Map<String, Value>)> {
-    if !content.is_pdf() {
-        return Err(Error::InvalidConfig(
-            "The mistral-ocr adapter supports only PDF inputs.".to_string(),
-        ));
-    }
+    let document = if content.is_pdf() {
+        json!({"type": "document_url", "document_url": content.data_uri()})
+    } else if MISTRAL_OCR_IMAGES.contains(&content.media_type.as_str()) {
+        json!({"type": "image_url", "image_url": content.data_uri()})
+    } else {
+        return Err(unsupported_media_error("mistral-ocr", content));
+    };
     let annotation_prompt = match instructions {
         Some(instr) if !instr.is_empty() => format!("{PROMPT}\n{instr}").trim().to_string(),
         _ => PROMPT.to_string(),
     };
     let mut body = Map::new();
     body.insert("model".to_string(), Value::String(model.model_name.clone()));
-    body.insert(
-        "document".to_string(),
-        json!({"type": "document_url", "document_url": content.data_uri()}),
-    );
+    body.insert("document".to_string(), document);
     body.insert(
         "document_annotation_format".to_string(),
         json!({

@@ -126,7 +126,7 @@ choose must support the input type and the structured output its adapter uses.
 | `google`, `google-gla`, `gemini` | `generateContent`, JSON Schema | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Text, images, PDF, audio, video, Office, OpenDocument |
 | `openrouter` | Chat Completions, [Extractions](#openrouter-extractions), or [Decisions](#decision-models), by model | `OPENROUTER_API_KEY` | Depends on the API and model |
 | `groq`, `mistral`, `xai`, `cerebras`, `huggingface` | Chat Completions, tool or JSON Schema | `GROQ_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `CEREBRAS_API_KEY`, `HF_TOKEN` | Encoded as `openai-chat`; support varies by endpoint |
-| `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF, including scans |
+| `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF, including scans; JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, WebP |
 | `cohere` | V2 Chat, JSON Schema | `CO_API_KEY` | Text, images |
 | `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF |
 | `ollama` | Local `/api/chat`, JSON Schema | None | Text, images |
@@ -234,18 +234,23 @@ upload limits. See Google's
 
 ## Mistral document annotations
 
-`Model(api="mistral-ocr")` sends a PDF, including scans, to Mistral's
-[`/v1/ocr`](https://docs.mistral.ai/api/endpoint/ocr) endpoint with your schema as
-the document annotation format. `instructions` become the annotation prompt.
+`Model(api="mistral-ocr")` sends a PDF, including scans, or a supported image to
+Mistral's [`/v1/ocr`](https://docs.mistral.ai/api/endpoint/ocr) endpoint with your
+schema as the document annotation format. `instructions` become the annotation
+prompt.
 
 ```python
 model = Model("mistral:mistral-ocr-latest", api="mistral-ocr")
 invoice = extract(Invoice, model, Path("scanned-invoice.pdf"))
+receipt = extract(Invoice, model, Path("receipt.png"))
 ```
 
-Only PDFs are accepted, and plain `mistral:` strings still use Chat Completions.
-Select pages with `settings={"pages": [0, 1]}`. Mistral annotates the OCR text plus
-the first eight extracted images, so prefer text-focused scans, and enforces its own
+PDFs are sent as `document_url`. Images are sent as `image_url`. Supported image
+formats are JPEG, PNG, AVIF, TIFF, GIF (not animated), HEIF, HEIC, BMP, and WebP,
+matching Mistral's [OCR file formats](https://docs.mistral.ai/resources/known-limitations).
+Plain `mistral:` strings still use Chat Completions. Select PDF pages with
+`settings={"pages": [0, 1]}`. Mistral annotates the OCR text plus the first eight
+extracted images, so prefer text-focused scans, and enforces its own
 [limits](https://docs.mistral.ai/studio/document-processing/annotations) of 50 MB
 and 1,000 pages.
 
