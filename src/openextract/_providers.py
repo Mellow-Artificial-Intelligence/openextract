@@ -166,7 +166,7 @@ def _build_together(
     document = _together_document(content)
     if model.config.output_mode != "tool":
         strict_schema = openai_strict(schema)
-        prompt = f"{PROMPT} Return JSON matching this schema: {json.dumps(strict_schema)}"
+        prompt = f"{PROMPT} Return JSON for this schema: {json.dumps(strict_schema)}"
         messages = [*_system_messages(instructions), _user_message(prompt, document)]
         output = {"name": "extract", "strict": True, "schema": strict_schema}
         return "/chat/completions", {
@@ -185,11 +185,9 @@ def _build_together(
 
 
 def _together_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    """Map Together finish reasons onto the Chat Completions readers."""
     choice = dict(payload["choices"][0])
-    choice["finish_reason"] = {"eos": "stop", "function_call": "tool_calls"}.get(
-        choice["finish_reason"], choice["finish_reason"]
-    )
+    mapped = {"eos": "stop", "function_call": "tool_calls"}
+    choice["finish_reason"] = mapped.get(choice["finish_reason"], choice["finish_reason"])
     return {**payload, "choices": [choice, *payload["choices"][1:]]}
 
 

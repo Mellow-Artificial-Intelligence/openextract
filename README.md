@@ -143,8 +143,8 @@ it raises `ValueError` first. The selected model may still reject an encoded
 input. `openai-responses` uses the `openai` row. `google-gla` and `gemini` use
 the `google` row. `groq`, `mistral`, `xai`, `cerebras`, and `huggingface` use
 the `openai-chat` encoding. `mistral` with `api="mistral-ocr"` is the
-`mistral-ocr` row. `together` uses its own row. OpenRouter chat models use
-`openrouter`; Extractions and Decisions models use the matching rows below.
+`mistral-ocr` row. OpenRouter chat models use `openrouter`; Extractions and
+Decisions models use the matching rows below.
 
 <!-- provider-input-matrix:start -->
 
@@ -200,11 +200,8 @@ other than MP3 and WAV. Together encodes WAV and rejects MP3.
   SigV4 signing is not built in: pass your own authenticated `client` and
   `Model(..., api_key="")` to skip the key lookup.
 - **Ollama** structured output works locally; Ollama Cloud does not support it yet.
-- **Together** uses Chat Completions at `https://api.together.ai/v1`. Structured
-  output defaults to `response_format` JSON Schema; `output_mode="tool"` forces a
-  function call. Completed replies may finish with `stop` or `eos`. PDF and MP3
-  inputs are rejected locally; send PDF text instead. Vision and WAV support
-  depend on the selected model.
+- **Together** defaults to JSON Schema and accepts `stop` or `eos`. PDF and MP3
+  are rejected locally; WAV is encoded.
 
 ## Models and settings
 
@@ -239,7 +236,7 @@ invoice = extract(Invoice, model, Path("invoice.pdf"))
 | `timeout` | Seconds allowed for each model request. Defaults to 60. |
 | `max_retries` | Retries for transport failures and HTTP 408, 409, 429, 500, 502, 503, and 504, with exponential backoff or `Retry-After` capped at 30 seconds. Defaults to 2. Other errors and redirects fail immediately. |
 | `validation_retries` | Retries after output that fails your schema, with feedback that omits raw values. Defaults to 1. Each attempt has its own HTTP retry budget. Refusals, truncated output, and malformed responses fail immediately. |
-| `output_mode` | `"tool"` or `"json_schema"`, for Chat Completions, Together, and Anthropic Messages. Chat Completions and Anthropic default to a forced tool call. Together defaults to JSON Schema. |
+| `output_mode` | `"tool"` or `"json_schema"`, for Chat Completions, Together, and Anthropic Messages. Together defaults to JSON Schema; the others default to a forced tool call. |
 
 OpenRouter serves Decisions and Extractions from `/api/alpha`. An
 `OPENROUTER_BASE_URL` ending in `/api/v1` is translated for them; an explicit

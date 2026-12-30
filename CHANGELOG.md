@@ -13,6 +13,8 @@ timing when that is known.
   uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
   reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
   locally. The key is read from `TOGETHER_API_KEY`.
+- The installed-package size cap is 112,000 bytes. `main` measures 107,235
+  bytes; this provider lands at about 110,000.
 - The README documents which adapters encode which input formats. A test fails
   when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site
