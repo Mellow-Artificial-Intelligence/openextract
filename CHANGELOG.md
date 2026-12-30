@@ -24,6 +24,9 @@ timing when that is known.
   stay on the manual `exclude-newer` embargo.
 
 ### Changed
+- Validation retries reuse the loaded source encoding and adapted request schema
+  from the first attempt. Request bodies stay the same, and the cached encoding
+  is dropped when the extraction finishes.
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
 

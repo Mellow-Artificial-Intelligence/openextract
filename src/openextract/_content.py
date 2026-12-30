@@ -3,11 +3,12 @@
 import base64
 import mimetypes
 import os
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
-from typing import TypeGuard
+from typing import Any, TypeGuard
 
 import httpx
 
@@ -58,18 +59,29 @@ _MIB = 1024 * 1024
 
 @dataclass(frozen=True)
 class Content:
-    """A loaded source and the encodings providers ask for."""
+    """A loaded source and the encodings providers ask for.
+
+    Encodings and adapted schemas are cached on this object for one extraction
+    and dropped when that extraction finishes.
+    """
 
     data: bytes
     media_type: str
+    _cache: dict[Any, Any] = field(default_factory=dict, compare=False, repr=False, hash=False)
 
-    @property
+    @cached_property
     def base64(self) -> str:
         return base64.b64encode(self.data).decode("ascii")
 
-    @property
+    @cached_property
     def data_uri(self) -> str:
         return f"data:{self.media_type};base64,{self.base64}"
+
+    def reuse[T](self, key: object, factory: Callable[[], T]) -> T:
+        """Return a value cached on this content, building it on the first use."""
+        if key not in self._cache:
+            self._cache[key] = factory()
+        return self._cache[key]
 
     @property
     def is_text(self) -> bool:

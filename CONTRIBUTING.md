@@ -36,7 +36,7 @@ of that schema. Keep it that way.
 | --- | --- |
 | `_extract.py` | `extract` and `extract_async`: resolve, load, request, validate, retry |
 | `models.py` | `Model`, the provider table, and `resolve` |
-| `_content.py` | Text, paths, URLs, and bytes become content with a media type |
+| `_content.py` | Text, paths, URLs, and bytes become content with a media type. Encodings and adapted schemas are cached on that content for one extraction |
 | `_providers.py` | General structured-output APIs |
 | `_decisions.py` | Decisions APIs for closed-set schemas |
 | `_openrouter_extractions.py` | OpenRouter's typed field API |

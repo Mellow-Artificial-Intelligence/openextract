@@ -60,7 +60,8 @@ def request(
 ) -> Request:
     """Build the provider request, then merge the caller's generation settings into it."""
     build, _ = _ADAPTERS[model.api]
-    path, body = build(model, schema.model_json_schema(), content, instructions)
+    json_schema = content.reuse("json_schema", schema.model_json_schema)
+    path, body = build(model, json_schema, content, instructions)
     if model.api != "gemini":
         # Anthropic's max_tokens is a default, not a field callers are kept from configuring.
         managed = (body.keys() | _STRUCTURE_FIELDS) - {"max_tokens"}
@@ -94,7 +95,7 @@ def _build_responses(
         document = {"type": "input_file", "file_data": content.data_uri, "filename": filename}
     else:
         raise _unsupported_media_error("responses", content)
-    strict_schema = openai_strict(schema)
+    strict_schema = content.reuse("openai_strict", lambda: openai_strict(schema))
     output = {"type": "json_schema", "name": "extract", "schema": strict_schema, "strict": True}
     body = {
         "model": model.model_name,
@@ -127,7 +128,8 @@ def _build_chat(
     messages = [*_system_messages(instructions), _user_message(PROMPT, document)]
     body: dict[str, Any] = {"model": model.model_name, "messages": messages}
     if model.config.output_mode == "json_schema":
-        output = {"name": "extract", "strict": True, "schema": openai_strict(schema)}
+        strict_schema = content.reuse("openai_strict", lambda: openai_strict(schema))
+        output = {"name": "extract", "strict": True, "schema": strict_schema}
         body["response_format"] = {"type": "json_schema", "json_schema": output}
     else:
         tool = {"name": "extract", "description": _TOOL_DESCRIPTION, "parameters": schema}
@@ -190,7 +192,8 @@ def _build_anthropic(
     if instructions:
         body["system"] = instructions
     if model.config.output_mode == "json_schema":
-        output = {"type": "json_schema", "schema": anthropic_json(schema)}
+        adapted = content.reuse("anthropic_json", lambda: anthropic_json(schema))
+        output = {"type": "json_schema", "schema": adapted}
         body["output_config"] = {"format": output}
     else:
         tool = {"name": "extract", "description": _TOOL_DESCRIPTION, "input_schema": schema}

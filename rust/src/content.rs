@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use base64::Engine;
@@ -117,19 +118,45 @@ impl From<&[u8]> for Source {
 }
 
 /// A loaded source and the encodings providers ask for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// Base64 is encoded on first use and kept only while this `Content` lives, so a
+/// validation retry can rebuild the request without encoding the document again.
+#[derive(Debug, Clone)]
 pub struct Content {
     pub data: Vec<u8>,
     pub media_type: String,
+    encoded_base64: OnceLock<String>,
 }
 
+impl PartialEq for Content {
+    fn eq(&self, other: &Self) -> bool {
+        self.data == other.data && self.media_type == other.media_type
+    }
+}
+
+impl Eq for Content {}
+
 impl Content {
+    /// Build content from bytes and a media type.
+    pub fn new(data: Vec<u8>, media_type: impl Into<String>) -> Self {
+        Self {
+            data,
+            media_type: media_type.into(),
+            encoded_base64: OnceLock::new(),
+        }
+    }
+
     pub fn base64(&self) -> String {
-        BASE64.encode(&self.data)
+        self.encoded_base64().to_string()
     }
 
     pub fn data_uri(&self) -> String {
-        format!("data:{};base64,{}", self.media_type, self.base64())
+        format!("data:{};base64,{}", self.media_type, self.encoded_base64())
+    }
+
+    fn encoded_base64(&self) -> &str {
+        self.encoded_base64
+            .get_or_init(|| BASE64.encode(&self.data))
     }
 
     pub fn is_text(&self) -> bool {
@@ -201,10 +228,7 @@ fn build_content(
                 "Could not infer the media type; pass media_type explicitly.".to_string(),
             )
         })?;
-    Ok(Content {
-        data,
-        media_type: resolved,
-    })
+    Ok(Content::new(data, resolved))
 }
 
 fn type_from_name(name: &str) -> Option<String> {
@@ -606,5 +630,25 @@ mod tests {
             .expect("Content-Length was not rejected before the body")
             .unwrap_err();
         assert!(err.to_string().contains("32 bytes download limit"));
+    }
+
+    #[test]
+    fn base64_is_encoded_once_for_one_content_value() {
+        let content = Content::new(b"%PDF-1.7 fake".to_vec(), "application/pdf");
+        assert!(content.encoded_base64.get().is_none());
+        let first = content.base64();
+        let uri = content.data_uri();
+        assert_eq!(
+            content.encoded_base64.get().map(String::as_str),
+            Some(first.as_str())
+        );
+        assert_eq!(content.base64(), first);
+        assert_eq!(content.data_uri(), uri);
+        assert_eq!(uri, format!("data:application/pdf;base64,{first}"));
+
+        let fresh = Content::new(b"%PDF-1.7 fake".to_vec(), "application/pdf");
+        assert!(fresh.encoded_base64.get().is_none());
+        assert_eq!(fresh.base64(), first);
+        assert_eq!(fresh, content);
     }
 }
