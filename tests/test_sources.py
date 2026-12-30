@@ -1,12 +1,14 @@
 """Sources: text, paths, URLs, and bytes become content with a detected media type."""
 
+import asyncio
 import mimetypes
+import threading
 from pathlib import Path
 
 import httpx
 import pytest
 
-from openextract import ExtractionError, _content, extract
+from openextract import ExtractionError, _content, extract, extract_async
 from tests.helpers import Invoice, configured, output
 
 PDF_BYTES = b"%PDF-1.7 fake"
@@ -69,6 +71,123 @@ async def test_path_is_read_and_typed_by_extension(run, provider, tmp_path):
 async def test_missing_path_raises_file_not_found(run):
     with pytest.raises(FileNotFoundError):
         await run(Invoice, configured(), Path("/missing/invoice.pdf"))
+
+
+async def test_async_directory_path_raises_is_a_directory(tmp_path):
+    with pytest.raises(IsADirectoryError):
+        await extract_async(Invoice, configured(), tmp_path)
+
+
+async def test_async_unreadable_path_raises_permission_error(tmp_path):
+    path = tmp_path / "invoice.pdf"
+    path.write_bytes(PDF_BYTES)
+    path.chmod(0)
+    try:
+        with pytest.raises(PermissionError):
+            await extract_async(Invoice, configured(), path)
+        with pytest.raises(PermissionError):
+            extract(Invoice, configured(), path)
+    finally:
+        path.chmod(0o644)
+
+
+def _block_path_reads(monkeypatch):
+    """Hold ``Path.read_bytes`` until the test releases it. Returns the two events."""
+    entered = threading.Event()
+    release = threading.Event()
+    original = Path.read_bytes
+
+    def blocked(self):
+        entered.set()
+        if not release.wait(2):
+            raise TimeoutError("timed out waiting to finish the local file read")
+        return original(self)
+
+    monkeypatch.setattr(Path, "read_bytes", blocked)
+    return entered, release
+
+
+async def test_async_local_file_read_does_not_block_the_event_loop(provider, tmp_path, monkeypatch):
+    path = tmp_path / "invoice.pdf"
+    path.write_bytes(PDF_BYTES)
+    entered, release = _block_path_reads(monkeypatch)
+
+    extraction = asyncio.create_task(extract_async(Invoice, configured(), path))
+    try:
+        assert await asyncio.to_thread(entered.wait, 2)
+        heartbeat = asyncio.Event()
+
+        async def beat():
+            heartbeat.set()
+
+        await beat()
+        assert heartbeat.is_set()
+        assert not extraction.done()
+        release.set()
+        assert await extraction == Invoice(total=42)
+        assert document(provider) == PDF_FILE
+    finally:
+        release.set()
+        if not extraction.done():
+            extraction.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await extraction
+
+
+async def test_concurrent_async_local_file_reads_overlap(provider, tmp_path, monkeypatch):
+    first = tmp_path / "first.pdf"
+    second = tmp_path / "second.pdf"
+    first.write_bytes(PDF_BYTES)
+    second.write_bytes(PDF_BYTES)
+    started = 0
+    both_started = threading.Event()
+    release = threading.Event()
+    original = Path.read_bytes
+    lock = threading.Lock()
+
+    def blocked(self):
+        nonlocal started
+        with lock:
+            started += 1
+            if started == 2:
+                both_started.set()
+        if not release.wait(2):
+            raise TimeoutError("timed out waiting to finish the local file read")
+        return original(self)
+
+    monkeypatch.setattr(Path, "read_bytes", blocked)
+    tasks = [
+        asyncio.create_task(extract_async(Invoice, configured(), first)),
+        asyncio.create_task(extract_async(Invoice, configured(), second)),
+    ]
+    try:
+        assert await asyncio.to_thread(both_started.wait, 2)
+        release.set()
+        assert await asyncio.gather(*tasks) == [Invoice(total=42), Invoice(total=42)]
+        assert len(provider.requests) == 2
+    finally:
+        release.set()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+
+
+async def test_cancelling_extract_async_during_a_local_file_read(provider, tmp_path, monkeypatch):
+    path = tmp_path / "invoice.pdf"
+    path.write_bytes(PDF_BYTES)
+    entered, release = _block_path_reads(monkeypatch)
+
+    extraction = asyncio.create_task(extract_async(Invoice, configured(), path))
+    try:
+        assert await asyncio.to_thread(entered.wait, 2)
+        extraction.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(extraction, 1)
+        assert provider.requests == []
+    finally:
+        release.set()
 
 
 def test_office_extensions_do_not_depend_on_the_system_media_type_table(monkeypatch, tmp_path):
