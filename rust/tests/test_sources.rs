@@ -269,6 +269,65 @@ async fn test_bytes_uninferable_and_explicit_media_type_override() {
 }
 
 #[tokio::test]
+async fn test_explicit_media_type_ignores_case_space_and_parameters() {
+    let server = MockServer::start().await;
+    mount_json(&server, 200, output("responses", None)).await;
+
+    let cases = [
+        (
+            b"Total due: 120.00".as_slice(),
+            "Text/Plain; charset=utf-8",
+            "text/plain",
+            json!({"type": "input_text", "text": "Total due: 120.00"}),
+        ),
+        (
+            br#"{"total": 120.00}"#.as_slice(),
+            "Application/JSON; charset=utf-8",
+            "application/json",
+            json!({"type": "input_text", "text": r#"{"total": 120.00}"#}),
+        ),
+        (
+            PDF_BYTES,
+            "APPLICATION/PDF",
+            "application/pdf",
+            pdf_file_json(),
+        ),
+        (
+            PDF_BYTES,
+            "  application/pdf ; charset=binary  ",
+            "application/pdf",
+            pdf_file_json(),
+        ),
+        (
+            b"\x89PNG....".as_slice(),
+            "Image/PNG; foo=bar",
+            "image/png",
+            json!({"type": "input_image", "image_url": "data:image/png;base64,iVBORy4uLi4="}),
+        ),
+    ];
+
+    for (bytes, media_type, stored, expected) in cases {
+        let content = load(Source::Bytes(bytes.to_vec()), Some(media_type))
+            .await
+            .unwrap();
+        assert_eq!(content.media_type, stored, "{media_type}");
+
+        let _: Invoice = extract_with_options(
+            configured(&server, "openai:test"),
+            bytes,
+            ExtractOptions::new().with_media_type(media_type),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            last_document(&recorded_bodies(&server).await),
+            &expected,
+            "{media_type}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn test_url_fetching_precedence_redirects_and_no_credentials() {
     let source_server = MockServer::start().await;
     let model_server = MockServer::start().await;

@@ -63,7 +63,8 @@ def extract[T: BaseModel](
     Use ``pathlib.Path`` or another ``os.PathLike`` object for local files.
     Text defaults to ``text/plain``. For files, URLs, and bytes, the media type
     is inferred from the name, URL headers, or content; ``media_type`` overrides it.
-    Empty sources raise ``ValueError`` before any model request.
+    Type and subtype matching ignores case, surrounding space, and parameters
+    such as ``charset``. Empty sources raise ``ValueError`` before any model request.
 
     With OpenRouter Extractions, ``include_metadata=True`` returns an
     ``ExtractionResult`` with the validated data and provider metadata.
