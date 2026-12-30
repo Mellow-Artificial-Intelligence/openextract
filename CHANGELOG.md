@@ -63,7 +63,7 @@ timing when that is known.
   and Bedrock document support can land without another emergency bump.
   `package_bytes` includes METADATA, which embeds the README.
 - The wheel size cap is 42,000 bytes. DeepSeek plus the current `main` adapters
-  measure 40,434 bytes.
+  measure 40,922 bytes.
 - Text sources are decoded from a byte order mark when one is present, then
   from a charset declared on `media_type` or the URL `Content-Type`, then as
   UTF-8. Invalid sequences raise `ValueError` in Python and `InvalidConfig` in
