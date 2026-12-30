@@ -9,6 +9,9 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
+  for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
+  are sent as `image_url`; PDFs still use `document_url`.
 - An opt-in invoice extraction eval (`scripts/eval_invoices.py`) scores the
   frozen fixtures field by field using the existing live harness models.
   Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
