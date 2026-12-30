@@ -1,3 +1,5 @@
+mod output_file;
+
 use std::collections::BTreeMap;
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -11,6 +13,8 @@ use openextract::{
     Api, Error, ExtractOptions, Model, OutputMode, Result, Source, builtin_providers,
     extract_value, extract_value_with_metadata, fields_to_schema,
 };
+
+use output_file::{reject_colliding_output, write_atomically};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -110,6 +114,8 @@ struct Cli {
     compact: bool,
 
     /// Write JSON output to a file instead of stdout.
+    /// The file is replaced atomically. Paths that refer to the input document
+    /// or schema file, including equivalent paths and links, are rejected.
     #[arg(short, long, value_name = "FILE")]
     output: Option<PathBuf>,
 
@@ -147,6 +153,14 @@ async fn main() -> ExitCode {
 }
 
 async fn run(cli: Cli) -> Result<()> {
+    if let Some(output) = cli.output.as_deref() {
+        reject_colliding_output(
+            output,
+            source_file_path(&cli).as_deref(),
+            schema_file_path(&cli).as_deref(),
+        )?;
+    }
+
     if cli.list_providers {
         let list: Vec<ProviderStatus> = builtin_providers()
             .iter()
@@ -203,6 +217,29 @@ async fn run(cli: Cli) -> Result<()> {
     };
 
     write_json(&output_value, cli.compact, cli.output.as_deref())
+}
+
+fn schema_file_path(cli: &Cli) -> Option<PathBuf> {
+    if !cli.fields.is_empty() {
+        return None;
+    }
+    let raw = cli.schema.as_deref()?;
+    let trimmed = raw.trim();
+    if trimmed.starts_with('{') || trimmed == "-" {
+        return None;
+    }
+    Some(PathBuf::from(trimmed.strip_prefix('@').unwrap_or(trimmed)))
+}
+
+fn source_file_path(cli: &Cli) -> Option<PathBuf> {
+    if cli.text.is_some() {
+        return None;
+    }
+    match cli.source.as_deref() {
+        None | Some("-") => None,
+        Some(arg) if arg.starts_with("http://") || arg.starts_with("https://") => None,
+        Some(path) => Some(PathBuf::from(path)),
+    }
 }
 
 fn load_schema(cli: &Cli) -> Result<Value> {
@@ -323,7 +360,7 @@ fn write_json(value: &Value, compact: bool, output_path: Option<&std::path::Path
 
     match output_path {
         Some(path) => {
-            std::fs::write(path, format!("{serialized}\n"))?;
+            write_atomically(path, format!("{serialized}\n").as_bytes())?;
         }
         None => {
             println!("{serialized}");
