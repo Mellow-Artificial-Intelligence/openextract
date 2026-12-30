@@ -130,7 +130,7 @@ choose must support the input type and the structured output its adapter uses.
 | `together` | Chat Completions, JSON Schema or tool | `TOGETHER_API_KEY` | Text, images, WAV |
 | `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF, including scans |
 | `cohere` | V2 Chat, JSON Schema | `CO_API_KEY` | Text, images |
-| `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF |
+| `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF, MP4, MOV, MKV, WebM, 3GP, FLV, MPEG, MPG, WMV |
 | `ollama` | Local `/api/chat`, JSON Schema | None | Text, images |
 | `openai-decisions`, `gemini-decisions` | [Decisions](#decision-models) | The provider's key | Text, images; Gemini also reads PDF |
 
@@ -161,7 +161,7 @@ Decisions models use the matching rows below.
 | `mistral-ocr` | No | No | No | No | No | Yes | No | No | No | No |
 | `cohere` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
 | `together` | Yes | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
-| `bedrock` | Yes | Yes | Yes | No | No | Yes | No | No | No | No |
+| `bedrock` | Yes | Yes | Yes | No | No | Yes | No | No | No | Yes |
 | `ollama` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
 | `openai-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
 | `gemini-decisions` | Yes | Yes | Yes | Yes | No | Yes | No | No | No | No |
@@ -200,6 +200,9 @@ other than MP3 and WAV. Together encodes WAV and rejects MP3.
   and authenticates with a [bearer token](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-use.html).
   SigV4 signing is not built in: pass your own authenticated `client` and
   `Model(..., api_key="")` to skip the key lookup.
+  Inline [Converse video](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoBlock.html)
+  is sent as base64 and must stay under 25 MB after encoding. The chosen model
+  must accept video; S3 video sources are not supported.
 - **Ollama** structured output works locally; Ollama Cloud does not support it yet.
 - **Together** defaults to JSON Schema and accepts `stop` or `eos`. PDF and MP3
   are rejected locally; WAV is encoded.
