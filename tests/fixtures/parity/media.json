@@ -1,0 +1,688 @@
+{
+  "cases": [
+    {
+      "id": "sniff-pdf",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e34"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/pdf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": true
+      }
+    },
+    {
+      "id": "sniff-png",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e470d0a1a0a"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/png",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-jpeg",
+      "source": {
+        "kind": "bytes",
+        "hex": "ffd8ffe0"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/jpeg",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-gif",
+      "source": {
+        "kind": "bytes",
+        "hex": "474946383961"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/gif",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-id3-mp3",
+      "source": {
+        "kind": "bytes",
+        "hex": "49443304"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "audio/mpeg",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-flac",
+      "source": {
+        "kind": "bytes",
+        "hex": "664c6143"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "audio/flac",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-ogg",
+      "source": {
+        "kind": "bytes",
+        "hex": "4f676753"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "audio/ogg",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-webp",
+      "source": {
+        "kind": "bytes",
+        "hex": "52494646000000005745425056503820"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/webp",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-wav",
+      "source": {
+        "kind": "bytes",
+        "hex": "524946460000000057415645666d7420"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "audio/wav",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-mp4-ftyp",
+      "source": {
+        "kind": "bytes",
+        "hex": "00000018667479706d703432"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "video/mp4",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-utf8-text",
+      "source": {
+        "kind": "bytes",
+        "hex": "706c61696e20746578742c20636166c3a920e69db1e4baac"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-json-bytes",
+      "source": {
+        "kind": "bytes",
+        "hex": "7b22746f74616c223a203132307d"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-riff-avi-uninferable",
+      "source": {
+        "kind": "bytes",
+        "hex": "5249464600000000415649204c495354"
+      },
+      "expect": {
+        "status": "error",
+        "error_contains": "media_type"
+      }
+    },
+    {
+      "id": "sniff-invalid-binary",
+      "source": {
+        "kind": "bytes",
+        "hex": "fffe0001"
+      },
+      "expect": {
+        "status": "error",
+        "error_contains": "media_type"
+      }
+    },
+    {
+      "id": "text-plain",
+      "source": {
+        "kind": "text",
+        "text": "Total due: 120.00"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "text-looks-like-pdf",
+      "source": {
+        "kind": "text",
+        "text": "%PDF is literal text here"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "text-unicode",
+      "source": {
+        "kind": "text",
+        "text": "Vendor: Caf\u00e9 \u6771\u4eac\nTotal due: 120.00\n"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "explicit-bytes-as-text",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e372066616b65"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      },
+      "media_type": "text/plain"
+    },
+    {
+      "id": "explicit-text-as-pdf",
+      "source": {
+        "kind": "text",
+        "text": "%PDF-1.7 fake"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/pdf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": true
+      },
+      "media_type": "application/pdf"
+    },
+    {
+      "id": "path-pdf-uppercase",
+      "source": {
+        "kind": "path",
+        "name": "invoice.PDF",
+        "hex": "255044462d312e372066616b65"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/pdf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": true
+      }
+    },
+    {
+      "id": "path-jpg",
+      "source": {
+        "kind": "path",
+        "name": "photo.jpg",
+        "hex": "6e6f742d612d6a706567"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/jpeg",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-jpeg",
+      "source": {
+        "kind": "path",
+        "name": "photo.jpeg",
+        "hex": "6e6f742d612d6a706567"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/jpeg",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-png-uppercase",
+      "source": {
+        "kind": "path",
+        "name": "Scan.PNG",
+        "hex": "6e6f742d706e67"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/png",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-gif",
+      "source": {
+        "kind": "path",
+        "name": "anim.gif",
+        "hex": "474946383961"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/gif",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-webp",
+      "source": {
+        "kind": "path",
+        "name": "pic.webp",
+        "hex": "78787878"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/webp",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-txt",
+      "source": {
+        "kind": "path",
+        "name": "note.txt",
+        "hex": "68656c6c6f"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-csv",
+      "source": {
+        "kind": "path",
+        "name": "table.csv",
+        "hex": "612c620a312c320a"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/csv",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-html",
+      "source": {
+        "kind": "path",
+        "name": "page.html",
+        "hex": "3c703e68693c2f703e"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/html",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-json",
+      "source": {
+        "kind": "path",
+        "name": "data.json",
+        "hex": "7b2261223a317d"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/json",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-md",
+      "source": {
+        "kind": "path",
+        "name": "readme.md",
+        "hex": "23205469746c650a"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/markdown",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-mp3",
+      "source": {
+        "kind": "path",
+        "name": "clip.mp3",
+        "hex": "4944330478787878"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "audio/mpeg",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-mp4",
+      "source": {
+        "kind": "path",
+        "name": "clip.mp4",
+        "hex": "00000018667479706d703432"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "video/mp4",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-docx",
+      "source": {
+        "kind": "path",
+        "name": "letter.docx",
+        "hex": "504b0304ff"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-xlsx",
+      "source": {
+        "kind": "path",
+        "name": "sheet.xlsx",
+        "hex": "504b0304ff"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-pptx",
+      "source": {
+        "kind": "path",
+        "name": "deck.pptx",
+        "hex": "504b0304ff"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-odt",
+      "source": {
+        "kind": "path",
+        "name": "notes.odt",
+        "hex": "504b0304ff"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/vnd.oasis.opendocument.text",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-rtf",
+      "source": {
+        "kind": "path",
+        "name": "notes.rtf",
+        "hex": "7b5c727466317d"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/rtf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-doc",
+      "source": {
+        "kind": "path",
+        "name": "legacy.doc",
+        "hex": "d0cf11e0"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/msword",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-xls",
+      "source": {
+        "kind": "path",
+        "name": "legacy.xls",
+        "hex": "d0cf11e0"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/vnd.ms-excel",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-unknown-utf8",
+      "source": {
+        "kind": "path",
+        "name": "blob.unknownext",
+        "hex": "68656c6c6f"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-extension-beats-bytes",
+      "source": {
+        "kind": "path",
+        "name": "invoice.pdf",
+        "hex": "89504e470d0a1a0a"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/pdf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": true
+      }
+    },
+    {
+      "id": "path-unknown-binary",
+      "source": {
+        "kind": "path",
+        "name": "blob.unknownext",
+        "hex": "fffe0001"
+      },
+      "expect": {
+        "status": "error",
+        "error_contains": "media_type"
+      }
+    },
+    {
+      "id": "url-extension-beats-header",
+      "source": {
+        "kind": "url",
+        "path": "/invoice.pdf",
+        "content_type": "text/html",
+        "hex": "255044462d312e372066616b65"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/pdf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": true
+      }
+    },
+    {
+      "id": "url-header-strips-parameters",
+      "source": {
+        "kind": "url",
+        "path": "/download",
+        "content_type": "image/png; charset=binary",
+        "hex": "89504e47"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/png",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "url-generic-header-falls-through",
+      "source": {
+        "kind": "url",
+        "path": "/download",
+        "content_type": "application/octet-stream",
+        "hex": "255044462d312e372066616b65"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/pdf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": true
+      }
+    },
+    {
+      "id": "url-missing-header-sniffs",
+      "source": {
+        "kind": "url",
+        "path": "/download",
+        "content_type": "",
+        "hex": "255044462d312e372066616b65"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "application/pdf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": true
+      }
+    },
+    {
+      "id": "url-html-header",
+      "source": {
+        "kind": "url",
+        "path": "/page",
+        "content_type": "text/html; charset=utf-8",
+        "hex": "3c703e68693c2f703e"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/html",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    }
+  ]
+}

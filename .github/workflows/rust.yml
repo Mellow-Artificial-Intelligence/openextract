@@ -68,7 +68,7 @@ jobs:
               ;;
           esac
 
-          if git diff --name-only "$range" | grep -Eq '^(rust/|\.github/workflows/rust\.yml$)'; then
+          if git diff --name-only "$range" | grep -Eq '^(rust/|\.github/workflows/rust\.yml$|tests/fixtures/parity/)'; then
             mark true
           else
             mark false

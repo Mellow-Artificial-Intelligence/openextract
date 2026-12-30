@@ -221,3 +221,7 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo package --locked
 ```
+
+`cargo test` also runs `tests/test_parity.rs` against the shared fixtures in
+`../tests/fixtures/parity/`. Those files are not part of the published crate;
+the tests skip when the directory is missing so packaging still works.

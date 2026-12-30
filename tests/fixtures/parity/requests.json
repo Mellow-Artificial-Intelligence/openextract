@@ -1,0 +1,1324 @@
+{
+  "cases": [
+    {
+      "id": "responses-text",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_text",
+          "text": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "responses-png",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_image",
+          "image_url": "data:image/png;base64,iVBORw=="
+        }
+      }
+    },
+    {
+      "id": "responses-pdf",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_file",
+          "file_data": "data:application/pdf;base64,JVBERi0xLjc=",
+          "filename": "document.pdf"
+        }
+      }
+    },
+    {
+      "id": "responses-docx",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "504b0304"
+      },
+      "schema": "invoice",
+      "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_file",
+          "file_data": "data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,UEsDBA==",
+          "filename": "document.docx"
+        }
+      }
+    },
+    {
+      "id": "responses-json",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "7b2261223a317d"
+      },
+      "schema": "invoice",
+      "media_type": "application/json",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_text",
+          "text": "{\"a\":1}"
+        }
+      }
+    },
+    {
+      "id": "responses-mp3-unsupported",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "49443304"
+      },
+      "schema": "invoice",
+      "media_type": "audio/mpeg",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "responses-ods-unsupported",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "504b0304"
+      },
+      "schema": "invoice",
+      "media_type": "application/vnd.oasis.opendocument.spreadsheet",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "responses-sniff-png",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_image",
+          "image_url": "data:image/png;base64,iVBORw=="
+        }
+      }
+    },
+    {
+      "id": "responses-text-instructions",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "instructions": "Use EUR.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_text",
+          "text": "Total: 42"
+        },
+        "instructions": "Use EUR."
+      }
+    },
+    {
+      "id": "chat-text",
+      "api": "chat",
+      "model": "openai-chat:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "chat-png",
+      "api": "chat",
+      "model": "openai-chat:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "image_url",
+          "image_url": {
+            "url": "data:image/png;base64,iVBORw=="
+          }
+        }
+      }
+    },
+    {
+      "id": "chat-pdf",
+      "api": "chat",
+      "model": "openai-chat:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "file",
+          "file": {
+            "filename": "document.pdf",
+            "file_data": "data:application/pdf;base64,JVBERi0xLjc="
+          }
+        }
+      }
+    },
+    {
+      "id": "chat-mp3",
+      "api": "chat",
+      "model": "openai-chat:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "49443304"
+      },
+      "schema": "invoice",
+      "media_type": "audio/mpeg",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "input_audio",
+          "input_audio": {
+            "data": "SUQzBA==",
+            "format": "mp3"
+          }
+        }
+      }
+    },
+    {
+      "id": "chat-wav",
+      "api": "chat",
+      "model": "openai-chat:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "524946460000000057415645666d7420"
+      },
+      "schema": "invoice",
+      "media_type": "audio/wav",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "input_audio",
+          "input_audio": {
+            "data": "UklGRgAAAABXQVZFZm10IA==",
+            "format": "wav"
+          }
+        }
+      }
+    },
+    {
+      "id": "chat-mp4-unsupported",
+      "api": "chat",
+      "model": "openai-chat:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "00000018667479706d703432"
+      },
+      "schema": "invoice",
+      "media_type": "video/mp4",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "chat-html",
+      "api": "chat",
+      "model": "openai-chat:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "3c703e783c2f703e"
+      },
+      "schema": "invoice",
+      "media_type": "text/html",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "text",
+          "text": "<p>x</p>"
+        }
+      }
+    },
+    {
+      "id": "chat-text-instructions",
+      "api": "chat",
+      "model": "openai-chat:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "instructions": "Use EUR.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        },
+        "instructions": "Use EUR."
+      }
+    },
+    {
+      "id": "anthropic-text",
+      "api": "anthropic",
+      "model": "anthropic:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/messages",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "anthropic-png",
+      "api": "anthropic",
+      "model": "anthropic:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/messages",
+        "document": {
+          "type": "image",
+          "source": {
+            "type": "base64",
+            "media_type": "image/png",
+            "data": "iVBORw=="
+          }
+        }
+      }
+    },
+    {
+      "id": "anthropic-jpeg",
+      "api": "anthropic",
+      "model": "anthropic:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "ffd8ff"
+      },
+      "schema": "invoice",
+      "media_type": "image/jpeg",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/messages",
+        "document": {
+          "type": "image",
+          "source": {
+            "type": "base64",
+            "media_type": "image/jpeg",
+            "data": "/9j/"
+          }
+        }
+      }
+    },
+    {
+      "id": "anthropic-pdf",
+      "api": "anthropic",
+      "model": "anthropic:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/messages",
+        "document": {
+          "type": "document",
+          "source": {
+            "type": "base64",
+            "media_type": "application/pdf",
+            "data": "JVBERi0xLjc="
+          }
+        }
+      }
+    },
+    {
+      "id": "anthropic-gif",
+      "api": "anthropic",
+      "model": "anthropic:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "474946383961"
+      },
+      "schema": "invoice",
+      "media_type": "image/gif",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/messages",
+        "document": {
+          "type": "image",
+          "source": {
+            "type": "base64",
+            "media_type": "image/gif",
+            "data": "R0lGODlh"
+          }
+        }
+      }
+    },
+    {
+      "id": "anthropic-webp",
+      "api": "anthropic",
+      "model": "anthropic:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "524946460000000057454250"
+      },
+      "schema": "invoice",
+      "media_type": "image/webp",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/messages",
+        "document": {
+          "type": "image",
+          "source": {
+            "type": "base64",
+            "media_type": "image/webp",
+            "data": "UklGRgAAAABXRUJQ"
+          }
+        }
+      }
+    },
+    {
+      "id": "anthropic-docx-unsupported",
+      "api": "anthropic",
+      "model": "anthropic:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "504b0304"
+      },
+      "schema": "invoice",
+      "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "anthropic-text-instructions",
+      "api": "anthropic",
+      "model": "anthropic:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "instructions": "Use EUR.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/messages",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        },
+        "instructions": "Use EUR."
+      }
+    },
+    {
+      "id": "gemini-text",
+      "api": "gemini",
+      "model": "google:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": ":generateContent",
+        "document": {
+          "text": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "gemini-png",
+      "api": "gemini",
+      "model": "google:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": ":generateContent",
+        "document": {
+          "inlineData": {
+            "mimeType": "image/png",
+            "data": "iVBORw=="
+          }
+        }
+      }
+    },
+    {
+      "id": "gemini-pdf",
+      "api": "gemini",
+      "model": "google:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "ok",
+        "path_endswith": ":generateContent",
+        "document": {
+          "inlineData": {
+            "mimeType": "application/pdf",
+            "data": "JVBERi0xLjc="
+          }
+        }
+      }
+    },
+    {
+      "id": "gemini-mp3",
+      "api": "gemini",
+      "model": "google:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "49443304"
+      },
+      "schema": "invoice",
+      "media_type": "audio/mpeg",
+      "expect": {
+        "status": "ok",
+        "path_endswith": ":generateContent",
+        "document": {
+          "inlineData": {
+            "mimeType": "audio/mpeg",
+            "data": "SUQzBA=="
+          }
+        }
+      }
+    },
+    {
+      "id": "gemini-mp4",
+      "api": "gemini",
+      "model": "google:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "00000018667479706d703432"
+      },
+      "schema": "invoice",
+      "media_type": "video/mp4",
+      "expect": {
+        "status": "ok",
+        "path_endswith": ":generateContent",
+        "document": {
+          "inlineData": {
+            "mimeType": "video/mp4",
+            "data": "AAAAGGZ0eXBtcDQy"
+          }
+        }
+      }
+    },
+    {
+      "id": "gemini-xlsx",
+      "api": "gemini",
+      "model": "google:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "504b0304"
+      },
+      "schema": "invoice",
+      "media_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "expect": {
+        "status": "ok",
+        "path_endswith": ":generateContent",
+        "document": {
+          "inlineData": {
+            "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "data": "UEsDBA=="
+          }
+        }
+      }
+    },
+    {
+      "id": "gemini-rtf-unsupported",
+      "api": "gemini",
+      "model": "google:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "7b5c727466317d"
+      },
+      "schema": "invoice",
+      "media_type": "application/rtf",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "gemini-text-instructions",
+      "api": "gemini",
+      "model": "google:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "instructions": "Use EUR.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": ":generateContent",
+        "document": {
+          "text": "Total: 42"
+        },
+        "instructions": "Use EUR."
+      }
+    },
+    {
+      "id": "ollama-text",
+      "api": "ollama",
+      "model": "ollama:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/api/chat",
+        "document": {
+          "role": "user",
+          "content": "Extract the requested information from this file.\n\nTotal: 42"
+        }
+      }
+    },
+    {
+      "id": "ollama-png",
+      "api": "ollama",
+      "model": "ollama:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/api/chat",
+        "document": {
+          "role": "user",
+          "content": "Extract the requested information from this file.",
+          "images": [
+            "iVBORw=="
+          ]
+        }
+      }
+    },
+    {
+      "id": "ollama-pdf-unsupported",
+      "api": "ollama",
+      "model": "ollama:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "ollama-text-instructions",
+      "api": "ollama",
+      "model": "ollama:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "instructions": "Use EUR.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/api/chat",
+        "document": {
+          "role": "user",
+          "content": "Extract the requested information from this file.\n\nTotal: 42"
+        },
+        "instructions": "Use EUR."
+      }
+    },
+    {
+      "id": "cohere-text",
+      "api": "cohere",
+      "model": "cohere:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "cohere-webp",
+      "api": "cohere",
+      "model": "cohere:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "524946460000000057454250"
+      },
+      "schema": "invoice",
+      "media_type": "image/webp",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat",
+        "document": {
+          "type": "image_url",
+          "image_url": {
+            "url": "data:image/webp;base64,UklGRgAAAABXRUJQ"
+          }
+        }
+      }
+    },
+    {
+      "id": "cohere-pdf-unsupported",
+      "api": "cohere",
+      "model": "cohere:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "cohere-text-instructions",
+      "api": "cohere",
+      "model": "cohere:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "instructions": "Use EUR.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        },
+        "instructions": "Use EUR."
+      }
+    },
+    {
+      "id": "bedrock-text",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "text": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "bedrock-png",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "image": {
+            "format": "png",
+            "source": {
+              "bytes": "iVBORw=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-pdf",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "document": {
+            "format": "pdf",
+            "name": "document",
+            "source": {
+              "bytes": "JVBERi0xLjc="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-mp3-unsupported",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "49443304"
+      },
+      "schema": "invoice",
+      "media_type": "audio/mpeg",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "bedrock-text-instructions",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "instructions": "Use EUR.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "text": "Total: 42"
+        },
+        "instructions": "Use EUR."
+      }
+    },
+    {
+      "id": "mistral-ocr-pdf",
+      "api": "mistral-ocr",
+      "model": "mistral:ocr",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/ocr",
+        "document": {
+          "document": {
+            "type": "document_url",
+            "document_url": "data:application/pdf;base64,JVBERi0xLjc="
+          },
+          "document_annotation_prompt": "Extract the requested information from this file."
+        }
+      }
+    },
+    {
+      "id": "mistral-ocr-text-unsupported",
+      "api": "mistral-ocr",
+      "model": "mistral:ocr",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "error",
+        "error_contains": "only PDF"
+      }
+    },
+    {
+      "id": "mistral-ocr-png-unsupported",
+      "api": "mistral-ocr",
+      "model": "mistral:ocr",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "expect": {
+        "status": "error",
+        "error_contains": "only PDF"
+      }
+    },
+    {
+      "id": "mistral-ocr-pdf-instructions",
+      "api": "mistral-ocr",
+      "model": "mistral:ocr",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "instructions": "Use EUR.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/ocr",
+        "document": {
+          "document": {
+            "type": "document_url",
+            "document_url": "data:application/pdf;base64,JVBERi0xLjc="
+          },
+          "document_annotation_prompt": "Extract the requested information from this file.\nUse EUR."
+        },
+        "instructions": "Extract the requested information from this file.\nUse EUR."
+      }
+    },
+    {
+      "id": "chat-json-text",
+      "api": "chat",
+      "model": "openai-chat:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "output_mode": "json_schema",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        },
+        "has_response_format": true
+      }
+    },
+    {
+      "id": "anthropic-json-png",
+      "api": "anthropic",
+      "model": "anthropic:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "output_mode": "json_schema",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/messages",
+        "document": {
+          "type": "image",
+          "source": {
+            "type": "base64",
+            "media_type": "image/png",
+            "data": "iVBORw=="
+          }
+        },
+        "has_output_config": true
+      }
+    },
+    {
+      "id": "openai-decisions-text",
+      "api": "openai-decisions",
+      "model": "openai-decisions:gpt-6-luna",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "triage",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": {
+          "type": "input_text",
+          "text": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "openai-decisions-png",
+      "api": "openai-decisions",
+      "model": "openai-decisions:gpt-6-luna",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "triage",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": {
+          "type": "input_image",
+          "image_url": "data:image/png;base64,iVBORw=="
+        }
+      }
+    },
+    {
+      "id": "openai-decisions-pdf",
+      "api": "openai-decisions",
+      "model": "openai-decisions:gpt-6-luna",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "triage",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "error",
+        "error_contains": "text and images"
+      }
+    },
+    {
+      "id": "openai-decisions-text-instructions",
+      "api": "openai-decisions",
+      "model": "openai-decisions:gpt-6-luna",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "triage",
+      "instructions": "Be strict.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": {
+          "type": "input_text",
+          "text": "Total: 42"
+        },
+        "instructions": "Be strict."
+      }
+    },
+    {
+      "id": "gemini-decisions-text",
+      "api": "gemini-decisions",
+      "model": "gemini-decisions:gemini-decision-1",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "triage",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "gemini-decisions-png",
+      "api": "gemini-decisions",
+      "model": "gemini-decisions:gemini-decision-1",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "triage",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": {
+          "type": "image",
+          "data": "iVBORw==",
+          "mime_type": "image/png"
+        }
+      }
+    },
+    {
+      "id": "gemini-decisions-pdf",
+      "api": "gemini-decisions",
+      "model": "gemini-decisions:gemini-decision-1",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "triage",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": {
+          "type": "document",
+          "data": "JVBERi0xLjc=",
+          "mime_type": "application/pdf"
+        }
+      }
+    },
+    {
+      "id": "gemini-decisions-text-instructions",
+      "api": "gemini-decisions",
+      "model": "gemini-decisions:gemini-decision-1",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "triage",
+      "instructions": "Be strict.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        },
+        "instructions": [
+          "Extract the requested information from this file.\n",
+          "Be strict.\n"
+        ]
+      }
+    },
+    {
+      "id": "openrouter-decisions-text",
+      "api": "openrouter-decisions",
+      "model": "openrouter:typesafe/jev-1.14",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "triage",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": "Total: 42"
+      }
+    },
+    {
+      "id": "openrouter-decisions-png",
+      "api": "openrouter-decisions",
+      "model": "openrouter:typesafe/jev-1.14",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "triage",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": {
+          "type": "image_url",
+          "image_url": {
+            "url": "data:image/png;base64,iVBORw=="
+          }
+        }
+      }
+    },
+    {
+      "id": "openrouter-decisions-pdf",
+      "api": "openrouter-decisions",
+      "model": "openrouter:typesafe/jev-1.14",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "triage",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "error",
+        "error_contains": "text and images"
+      }
+    },
+    {
+      "id": "openrouter-decisions-text-instructions",
+      "api": "openrouter-decisions",
+      "model": "openrouter:typesafe/jev-1.14",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "triage",
+      "instructions": "Be strict.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/decisions",
+        "document": "Total: 42",
+        "instructions": [
+          "Extract the requested information from this file.",
+          "Be strict."
+        ]
+      }
+    },
+    {
+      "id": "openrouter-extractions-text",
+      "api": "openrouter-extractions",
+      "model": "openrouter:cloudflare/clairic",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "extract",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/extractions",
+        "document": {
+          "state": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "openrouter-extractions-png",
+      "api": "openrouter-extractions",
+      "model": "openrouter:cloudflare/clairic",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "extract",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/extractions",
+        "document": {
+          "state": "document",
+          "assets": {
+            "document": {
+              "type": "image",
+              "format": "png",
+              "data_base64": "iVBORw=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "openrouter-extractions-pdf",
+      "api": "openrouter-extractions",
+      "model": "openrouter:cloudflare/clairic",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "extract",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/extractions",
+        "document": {
+          "state": "document",
+          "assets": {
+            "document": {
+              "type": "document",
+              "format": "pdf",
+              "data_base64": "JVBERi0xLjc="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "openrouter-extractions-gif-unsupported",
+      "api": "openrouter-extractions",
+      "model": "openrouter:cloudflare/clairic",
+      "source": {
+        "kind": "bytes",
+        "hex": "474946383961"
+      },
+      "schema": "extract",
+      "media_type": "image/gif",
+      "expect": {
+        "status": "error",
+        "error_contains": "PDF, PNG, JPEG, and WebP"
+      }
+    }
+  ]
+}

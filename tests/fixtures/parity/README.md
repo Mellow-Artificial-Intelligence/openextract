@@ -1,0 +1,22 @@
+# Cross-language parity fixtures
+
+These JSON files drive the Python and Rust tests that check media detection and
+provider request encoding against the same cases.
+
+- `media.json` — source kind, optional `media_type` override, and the detected
+  type (or an inference error).
+- `requests.json` — model API, source, and the document payload each adapter
+  puts on the wire (or the unsupported-media error). Schema dialects differ
+  between Pydantic and schemars, so the fixtures pin the source encoding, path,
+  and instructions rather than the full JSON Schema.
+
+Python reads this directory from `tests/test_parity.py`. Rust reads it from
+`rust/tests/test_parity.rs` via the repository root. `cargo package` ships only
+the crate directory, so the Rust tests skip when the fixtures are absent and
+`cargo package --locked` still succeeds.
+
+Cases that the two MIME tables currently disagree on, and areas other changes
+are likely to revise, are left out on purpose: HEIC/AVIF/M4A detection, media
+type aliases and normalization (`audio/x-wav` vs `audio/wav`, YAML/XML names,
+compound suffixes such as `.tar.gz`), body charset decoding, and empty
+documents.

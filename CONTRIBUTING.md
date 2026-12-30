@@ -57,6 +57,13 @@ from a queue and records what was sent; `run` calls both entry points so one tes
 covers sync and async. Real HTTP is blocked, provider variables are cleared, and
 retry delays are skipped.
 
+`tests/fixtures/parity/` holds shared cases for media detection and provider
+request encoding. `tests/test_parity.py` and `rust/tests/test_parity.rs` both
+read those files, so a change that lands in only one implementation fails CI.
+The Rust crate package does not include the repository-root fixtures; those
+tests skip when the directory is absent, and `cargo package --locked` still
+succeeds.
+
 For a new adapter, cover the request body, media encoding, unsupported inputs,
 refusals, and truncated output, and update the provider table in the README.
 

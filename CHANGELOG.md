@@ -9,6 +9,10 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- Shared fixtures in `tests/fixtures/parity/` drive Python and Rust tests for
+  media detection and provider request encoding, so the two implementations
+  stay aligned. The Rust crate package omits those repository-root files; the
+  parity tests skip when they are absent.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io
