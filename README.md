@@ -37,8 +37,9 @@ openextract -m openai:gpt-6.1-sol \
   invoice.pdf
 ```
 
-Stdout is JSON. Diagnostics go to stderr. Exit codes and the library crate are
-in [rust/README.md](https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/rust/README.md).
+Stdout is JSON, except `--help`, `--version`, and `--completions`. Diagnostics
+go to stderr. Exit codes, shell completions, and the library crate are in
+[rust/README.md](https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/rust/README.md).
 
 crates.io and prebuilt release binaries come with the next release. v2.5.0 has
 neither, and this page does not link to them.
@@ -128,7 +129,7 @@ choose must support the input type and the structured output its adapter uses.
 | `openrouter` | Chat Completions, [Extractions](#openrouter-extractions), or [Decisions](#decision-models), by model | `OPENROUTER_API_KEY` | Depends on the API and model |
 | `groq`, `mistral`, `xai`, `cerebras`, `huggingface` | Chat Completions, tool or JSON Schema | `GROQ_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `CEREBRAS_API_KEY`, `HF_TOKEN` | Encoded as `openai-chat`; support varies by endpoint |
 | `together` | Chat Completions, JSON Schema or tool | `TOGETHER_API_KEY` | Text, images, WAV |
-| `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF, including scans |
+| `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF and documented images |
 | `cohere` | V2 Chat, JSON Schema | `CO_API_KEY` | Text, images |
 | `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF, MP4, MOV, MKV, WebM, 3GP, FLV, MPEG, MPG, WMV |
 | `ollama` | Local `/api/chat`, JSON Schema | None | Text, images |
@@ -149,22 +150,22 @@ Decisions models use the matching rows below.
 
 <!-- provider-input-matrix:start -->
 
-| Route | Text | PNG/JPEG/WebP | GIF | HEIC/HEIF/BMP/TIFF | Other images | PDF | MP3 | WAV | Other audio | Video |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `openai` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
-| `openai-chat` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
-| `anthropic` | Yes | Yes | Yes | No | No | Yes | No | No | No | No |
-| `google` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `openrouter` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
-| `openrouter-extractions` | Yes | Yes | No | No | No | Yes | No | No | No | No |
-| `openrouter-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
-| `mistral-ocr` | No | No | No | No | No | Yes | No | No | No | No |
-| `cohere` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
-| `together` | Yes | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
-| `bedrock` | Yes | Yes | Yes | No | No | Yes | No | No | No | Yes |
-| `ollama` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
-| `openai-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
-| `gemini-decisions` | Yes | Yes | Yes | Yes | No | Yes | No | No | No | No |
+| Route | Text | PNG/JPEG/WebP | GIF | HEIC/HEIF/BMP/TIFF | AVIF | Other images | PDF | MP3 | WAV | Other audio | Video |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `openai` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `openai-chat` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
+| `anthropic` | Yes | Yes | Yes | No | No | No | Yes | No | No | No | No |
+| `google` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `openrouter` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
+| `openrouter-extractions` | Yes | Yes | No | No | No | No | Yes | No | No | No | No |
+| `openrouter-decisions` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
+| `mistral-ocr` | No | Yes | Yes | Yes | Yes | No | Yes | No | No | No | No |
+| `cohere` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
+| `together` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
+| `bedrock` | Yes | Yes | Yes | No | No | No | Yes | No | No | No | Yes |
+| `ollama` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
+| `openai-decisions` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
+| `gemini-decisions` | Yes | Yes | Yes | Yes | No | No | Yes | No | No | No | No |
 
 | Route | DOC/DOCX | DOTX | RTF | ODT | ODS | ODP | PPT/PPTX | XLS/XLSX |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -293,7 +294,7 @@ upload limits. See Google's
 
 ## Mistral document annotations
 
-`Model(api="mistral-ocr")` sends a PDF, including scans, to Mistral's
+`Model(api="mistral-ocr")` sends a PDF or a supported image to Mistral's
 [`/v1/ocr`](https://docs.mistral.ai/api/endpoint/ocr) endpoint with your schema as
 the document annotation format. `instructions` become the annotation prompt.
 
@@ -302,9 +303,10 @@ model = Model("mistral:mistral-ocr-latest", api="mistral-ocr")
 invoice = extract(Invoice, model, Path("scanned-invoice.pdf"))
 ```
 
-Only PDFs are accepted, and plain `mistral:` strings still use Chat Completions.
-Select pages with `settings={"pages": [0, 1]}`. Mistral annotates the OCR text plus
-the first eight extracted images, so prefer text-focused scans, and enforces its own
+PDFs use `document_url`. Images use `image_url`: JPEG, PNG, AVIF, TIFF, GIF, HEIF,
+HEIC, BMP, and WebP. Plain `mistral:` strings still use Chat Completions. Select
+PDF pages with `settings={"pages": [0, 1]}`. Mistral annotates the OCR text plus
+the first eight extracted images, and enforces its own
 [limits](https://docs.mistral.ai/studio/document-processing/annotations) of 50 MB
 and 1,000 pages.
 

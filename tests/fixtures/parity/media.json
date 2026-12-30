@@ -183,11 +183,39 @@
       "id": "sniff-invalid-binary",
       "source": {
         "kind": "bytes",
-        "hex": "fffe0001"
+        "hex": "ff80"
       },
       "expect": {
         "status": "error",
         "error_contains": "media_type"
+      }
+    },
+    {
+      "id": "sniff-utf16-le-bom",
+      "source": {
+        "kind": "bytes",
+        "hex": "fffe54006f00740061006c003a00200034003200"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-utf8-bom",
+      "source": {
+        "kind": "bytes",
+        "hex": "efbbbf546f74616c3a203432"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
       }
     },
     {
@@ -597,7 +625,7 @@
       "source": {
         "kind": "path",
         "name": "blob.unknownext",
-        "hex": "fffe0001"
+        "hex": "ff80"
       },
       "expect": {
         "status": "error",

@@ -11,6 +11,17 @@ uv run ruff format --check .
 uv run ty check
 ```
 
+Rust (from `rust/`; CI fails below 85% line coverage):
+
+```bash
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked --version 0.9.4
+cargo llvm-cov --locked --fail-under-lines 85
+```
+
 Create a branch from `main`, keep the change focused, and open a pull request. PRs
 need a code owner's approval and a green `CI` check.
 
@@ -36,7 +47,7 @@ of that schema. Keep it that way.
 | --- | --- |
 | `_extract.py` | `extract` and `extract_async`: resolve, load, request, validate, retry |
 | `models.py` | `Model`, the provider table, and `resolve` |
-| `_content.py` | Text, paths, URLs, and bytes become content with a media type |
+| `_content.py` | Text, paths, URLs, and bytes become content with a media type. Encodings and adapted schemas are cached on that content for one extraction |
 | `_providers.py` | General structured-output APIs |
 | `_decisions.py` | Decisions APIs for closed-set schemas |
 | `_openrouter_extractions.py` | OpenRouter's typed field API |

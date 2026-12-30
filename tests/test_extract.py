@@ -1,10 +1,19 @@
 """The extraction contract: a typed result, validation with retries, and readable failures."""
 
+import base64
+
 import httpx
 import pytest
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
-from openextract import ModelError, SchemaValidationError, extract, extract_async
+from openextract import (
+    ModelError,
+    SchemaValidationError,
+    _content,
+    _providers,
+    extract,
+    extract_async,
+)
 from tests.helpers import Invoice, configured, output
 
 
@@ -79,6 +88,52 @@ async def test_validation_retry_sends_feedback_and_can_recover(run, provider):
     assert feedback.startswith("Use EUR.")
     assert "total" in feedback
     assert "private-invalid-value" not in feedback
+
+
+async def test_validation_retry_reuses_document_encoding_and_schema(run, provider, monkeypatch):
+    encodes = {"count": 0}
+    schemas = {"count": 0}
+    adapted = {"count": 0}
+    real_encode = base64.b64encode
+    real_schema = Invoice.model_json_schema
+    real_strict = _providers.openai_strict
+
+    def count_encode(data, *args, **kwargs):
+        encodes["count"] += 1
+        return real_encode(data, *args, **kwargs)
+
+    def count_schema(*args, **kwargs):
+        schemas["count"] += 1
+        return real_schema(*args, **kwargs)
+
+    def count_strict(schema):
+        adapted["count"] += 1
+        return real_strict(schema)
+
+    monkeypatch.setattr(_content.base64, "b64encode", count_encode)
+    monkeypatch.setattr(Invoice, "model_json_schema", count_schema)
+    monkeypatch.setattr(_providers, "openai_strict", count_strict)
+
+    pdf = b"%PDF-1.7 fake invoice"
+    provider.reply(output(value={"total": "bad"}), output())
+    model = configured(validation_retries=1)
+    assert (await run(Invoice, model, pdf)).total == 42
+    first, retry = provider.bodies
+    assert (
+        first["input"][0]["content"][-1]["file_data"]
+        == retry["input"][0]["content"][-1]["file_data"]
+    )
+    assert first["text"]["format"]["schema"] == retry["text"]["format"]["schema"]
+    assert "Correct these output validation errors" in retry["instructions"]
+    assert encodes["count"] == 1
+    assert schemas["count"] == 1
+    assert adapted["count"] == 1
+
+    provider.reply(output())
+    assert (await run(Invoice, configured(), pdf)).total == 42
+    assert encodes["count"] == 2
+    assert schemas["count"] == 2
+    assert adapted["count"] == 2
 
 
 async def test_validation_diagnostics_are_bounded_and_name_nested_fields(run, provider):

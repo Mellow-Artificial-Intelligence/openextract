@@ -2,6 +2,7 @@ mod common;
 
 use openextract::{
     Api, Error, ExtractOptions, PROMPT, extract, extract_value, extract_value_with_metadata,
+    extract_with_metadata,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -467,4 +468,22 @@ async fn test_openrouter_extractions_text_assets_metadata_truncation_and_retry()
     assert_eq!(body["fields"]["term_days"]["type"], "duration");
     assert_eq!(body["fields"]["days_to_pay"]["type"], "estimate");
     assert_eq!(body["fields"]["payments"]["type"], "forecast");
+
+    // Typed extract_with_metadata uses the same OpenRouter envelope as the JSON helper.
+    let typed_srv = MockServer::start().await;
+    mount_json(
+        &typed_srv,
+        200,
+        json!({"answers": {"total": {"value": 42.0, "span": [0, 2]}}}),
+    )
+    .await;
+    let typed = extract_with_metadata::<Invoice>(
+        configured(&typed_srv, "openrouter:cloudflare/clairic"),
+        "42",
+        ExtractOptions::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(typed.data.total, 42.0);
+    assert_eq!(typed.answers["total"]["span"], json!([0, 2]));
 }

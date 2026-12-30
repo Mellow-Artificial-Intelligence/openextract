@@ -218,6 +218,55 @@ jobs:
           cargo test --locked
           cargo check --locked --no-default-features
 
+  coverage:
+    name: Line coverage
+    needs: changes
+    if: always() && needs.changes.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: No Rust or packaging changes
+        if: needs.changes.outputs.rust != 'true'
+        run: echo "No Rust or packaging files changed. Reporting success so this check can be required."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: needs.changes.outputs.rust == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Read pinned toolchain
+        id: toolchain
+        if: needs.changes.outputs.rust == 'true'
+        shell: bash
+        run: |
+          channel=$(awk -F'"' '/^channel /{print $2; exit}' rust/rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "Pinned toolchain $channel"
+
+      - name: Install pinned Rust toolchain
+        if: needs.changes.outputs.rust == 'true'
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          components: llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        if: needs.changes.outputs.rust == 'true'
+        working-directory: rust
+        run: cargo install cargo-llvm-cov --locked --version 0.9.4
+
+      - name: Enforce line coverage
+        if: needs.changes.outputs.rust == 'true'
+        working-directory: rust
+        run: |
+          rustc --version
+          cargo llvm-cov --version
+          # Measured 86.69% line coverage on this branch after closing schema,
+          # field-spec, CLI, and typed metadata gaps. The floor sits slightly
+          # below that so unrelated llvm-cov rounding cannot flake the job.
+          cargo llvm-cov --locked --fail-under-lines 85
+
   package-cli:
     name: Package CLI
     needs: changes
@@ -287,7 +336,7 @@ jobs:
 
   rust:
     name: Rust CI
-    needs: [changes, version, check, msrv, package-cli]
+    needs: [changes, version, check, msrv, coverage, package-cli]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
