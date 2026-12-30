@@ -2,9 +2,9 @@ name: Rust CI
 
 # Path filters live inside the jobs, not on this workflow. A path-filtered
 # workflow is skipped entirely, and a skipped required check blocks merge.
-# Each job below reports success when the pull request does not touch Rust,
-# so "Rust CI" (and the compile jobs) can be required without blocking
-# Python-only pull requests.
+# Each job below reports success when the pull request does not touch Rust
+# or CLI packaging, so "Rust CI" (and the compile jobs) can be required
+# without blocking Python-only pull requests.
 
 on:
   push:
@@ -68,7 +68,7 @@ jobs:
               ;;
           esac
 
-          if git diff --name-only "$range" | grep -Eq '^(rust/|\.github/workflows/rust\.yml$)'; then
+          if git diff --name-only "$range" | grep -Eq '^(rust/|\.github/workflows/rust\.yml$|\.github/workflows/release\.yml$|\.github/scripts/package-cli\.sh$|\.github/scripts/smoke-cli-package\.sh$)'; then
             mark true
           else
             mark false
@@ -121,9 +121,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - name: No Rust changes
+      - name: No Rust or packaging changes
         if: needs.changes.outputs.rust != 'true'
-        run: echo "No Rust files changed. Reporting success so this check can be required."
+        run: echo "No Rust or packaging files changed. Reporting success so this check can be required."
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         if: needs.changes.outputs.rust == 'true'
@@ -181,9 +181,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: No Rust changes
+      - name: No Rust or packaging changes
         if: needs.changes.outputs.rust != 'true'
-        run: echo "No Rust files changed. Reporting success so this check can be required."
+        run: echo "No Rust or packaging files changed. Reporting success so this check can be required."
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         if: needs.changes.outputs.rust == 'true'
@@ -218,9 +218,76 @@ jobs:
           cargo test --locked
           cargo check --locked --no-default-features
 
+  package-cli:
+    name: Package CLI
+    needs: changes
+    if: always() && needs.changes.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TARGET: x86_64-unknown-linux-musl
+    steps:
+      - name: No Rust or packaging changes
+        if: needs.changes.outputs.rust != 'true'
+        run: echo "No Rust or packaging files changed. Reporting success so this check can be required."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        if: needs.changes.outputs.rust == 'true'
+        with:
+          persist-credentials: false
+
+      - name: Read package version
+        id: version
+        if: needs.changes.outputs.rust == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Package version $version"
+
+      - name: Read pinned toolchain
+        id: toolchain
+        if: needs.changes.outputs.rust == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          channel=$(awk -F'"' '/^channel /{print $2; exit}' rust/rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "Pinned toolchain $channel"
+
+      - name: Install pinned Rust toolchain
+        if: needs.changes.outputs.rust == 'true'
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          targets: x86_64-unknown-linux-musl
+
+      - name: Install musl linker
+        if: needs.changes.outputs.rust == 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y musl-tools file
+
+      - name: Build and package CLI
+        if: needs.changes.outputs.rust == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.channel }}
+        run: bash .github/scripts/package-cli.sh
+
+      - name: Check archive contents, checksum, and binary
+        if: needs.changes.outputs.rust == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash .github/scripts/smoke-cli-package.sh
+
   rust:
     name: Rust CI
-    needs: [changes, version, check, msrv]
+    needs: [changes, version, check, msrv, package-cli]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2

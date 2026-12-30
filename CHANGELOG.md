@@ -29,6 +29,9 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Pull requests that change the Rust crate, CLI packaging script, or release
+  workflow build a Linux musl CLI archive, check its contents and checksum,
+  and run the packaged binary. The check does not publish and needs no secrets.
 - A weekly Dependency audit workflow scans the locked Rust and Python graphs
   for known security advisories. Dependabot also opens grouped weekly pull
   requests for Cargo updates under `rust/`.
