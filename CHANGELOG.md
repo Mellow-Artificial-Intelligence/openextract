@@ -36,6 +36,11 @@ timing when that is known.
   crates.io credential fails the run without publishing.
 
 ### Security
+- Python source-URL downloads must finish within 30 seconds. HTTPX's 30 second
+  timeout still applies to each connect, read, write, and pool wait, and a
+  separate deadline now covers the whole download, including redirects. A
+  server that sends data slowly can no longer keep the download open
+  indefinitely. The error is `ExtractionError` and does not include the URL.
 - Python source-URL downloads match the Rust port. The body is streamed and
   capped at 50 MiB, including when `Content-Length` is missing or smaller than
   the body. A declared length above the cap is rejected before the body is
