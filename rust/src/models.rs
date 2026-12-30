@@ -414,7 +414,7 @@ const PROVIDERS: &[ProviderInfo] = &[
         base_url: "https://api.mistral.ai/v1",
         key_env: Some("MISTRAL_API_KEY"),
         url_env: "MISTRAL_BASE_URL",
-        inputs: "Encoded as openai-chat; PDF with --api mistral-ocr",
+        inputs: "Encoded as openai-chat; PDF and images with --api mistral-ocr",
     },
     ProviderInfo {
         prefix: "xai",

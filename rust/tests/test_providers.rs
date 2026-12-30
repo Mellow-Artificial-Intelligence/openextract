@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use openextract::schemas::{anthropic_json, openai_strict, schema_for_type};
 use openextract::{
-    Api, Error, ExtractOptions, Model, OutputMode, extract, extract_value, extract_with_options,
+    Api, Content, Error, ExtractOptions, Model, OutputMode, extract, extract_value,
+    extract_with_options,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -839,15 +840,64 @@ async fn test_mistral_ocr_contract_and_limits() {
             .contains("Correct these output validation errors")
     );
 
-    // Only PDF accepted
-    let err = extract_with_options::<Invoice>(
-        configured(&server, "mistral:mistral-ocr-latest").with_api(Api::MistralOcr),
-        b"text".as_slice(),
-        ExtractOptions::new().with_media_type("text/plain"),
-    )
-    .await
-    .unwrap_err();
-    assert!(err.to_string().contains("only PDF"));
+    for media_type in ["text/plain", "image/svg+xml", "audio/wav"] {
+        let err = extract_with_options::<Invoice>(
+            configured(&server, "mistral:mistral-ocr-latest").with_api(Api::MistralOcr),
+            b"data".as_slice(),
+            ExtractOptions::new().with_media_type(media_type),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            err.to_string().contains("does not support"),
+            "{media_type}: {err}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_mistral_ocr_accepts_supported_image_formats() {
+    let images: &[(&str, &[u8])] = &[
+        ("image/jpeg", b"\xff\xd8\xffjpeg"),
+        ("image/png", b"\x89PNGpng"),
+        ("image/avif", b"avif-fixture"),
+        ("image/tiff", b"II*\x00tiff"),
+        ("image/gif", b"GIF89a"),
+        ("image/heif", b"heif-fixture"),
+        ("image/heic", b"heic-fixture"),
+        ("image/bmp", b"BMfixture"),
+        ("image/webp", b"RIFF\x00\x00\x00\x00WEBP"),
+    ];
+
+    for (media_type, data) in images {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/ocr"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(output("mistral-ocr", Some(json!({"total": 42.50})))),
+            )
+            .mount(&server)
+            .await;
+
+        let invoice = extract_with_options::<Invoice>(
+            configured(&server, "mistral:mistral-ocr-latest").with_api(Api::MistralOcr),
+            *data,
+            ExtractOptions::new().with_media_type(media_type),
+        )
+        .await
+        .unwrap();
+        assert_eq!(invoice.total, 42.50, "{media_type}");
+
+        let bodies = recorded_bodies(&server).await;
+        assert_eq!(bodies.len(), 1, "{media_type}");
+        let content = Content::new(data.to_vec(), *media_type);
+        assert_eq!(
+            bodies[0]["document"],
+            json!({"type": "image_url", "image_url": content.data_uri()}),
+            "{media_type}"
+        );
+    }
 }
 
 #[tokio::test]

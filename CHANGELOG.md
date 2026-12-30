@@ -14,6 +14,9 @@ timing when that is known.
   HTTP. Chat Completions `json_schema` is not used, because that endpoint
   accepts only `text` and `json_object`. Text and PNG, JPEG, GIF, and WebP
   images are encoded; PDFs and other files are rejected locally.
+- Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
+  for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
+  are sent as `image_url`; PDFs still use `document_url`.
 - An opt-in invoice extraction eval (`scripts/eval_invoices.py`) scores the
   frozen fixtures field by field using the existing live harness models.
   Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
@@ -52,12 +55,15 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
+- Validation retries reuse the loaded source encoding and adapted request schema
+  from the first attempt. Request bodies stay the same, and the cached encoding
+  is dropped when the extraction finishes.
 - Together reuses the Chat Completions builder and readers. Installed size is
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.
   `package_bytes` includes METADATA, which embeds the README.
-- The wheel size cap is 42,000 bytes. DeepSeek plus the Bedrock video adapter
-  measure 40,204 bytes.
+- The wheel size cap is 42,000 bytes. DeepSeek plus the current `main` adapters
+  measure 40,434 bytes.
 - `extract_async` reads local files in a worker thread, so a slow disk read
   does not block the event loop. Missing files and other read errors still
   raise the same exceptions as `extract`. Cancelling the call while a file is

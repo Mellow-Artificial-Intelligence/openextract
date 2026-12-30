@@ -1,6 +1,7 @@
 //! Request builders and response readers for general structured-output APIs.
 
 use std::collections::HashSet;
+use std::sync::OnceLock;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Map, Value, json};
@@ -15,6 +16,17 @@ const TOOL_DESCRIPTION: &str = "Return the extracted information.";
 const INCOMPLETE: &str = "The model response was not completed.";
 const INCOMPLETE_TOOL_CALL: &str = "The model did not complete the extraction tool call.";
 const WEB_IMAGES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
+const MISTRAL_OCR_IMAGES: &[&str] = &[
+    "image/jpeg",
+    "image/png",
+    "image/avif",
+    "image/tiff",
+    "image/gif",
+    "image/heif",
+    "image/heic",
+    "image/bmp",
+    "image/webp",
+];
 // Bedrock Converse VideoBlock formats, keyed by the media types files and URLs use.
 const BEDROCK_VIDEOS: &[(&str, &str)] = &[
     ("video/mp4", "mp4"),
@@ -79,15 +91,16 @@ pub(crate) fn request(
     model: &ResolvedModel,
     content: &Content,
     instructions: Option<&str>,
+    schema_cache: &OnceLock<Value>,
 ) -> Result<(String, Value)> {
     let (path, mut body) = match model.api {
-        Api::Responses => build_responses(model, schema, content, instructions)?,
-        Api::Chat => build_chat(model, schema, content, instructions)?,
-        Api::Anthropic => build_anthropic(model, schema, content, instructions)?,
+        Api::Responses => build_responses(model, schema, content, instructions, schema_cache)?,
+        Api::Chat => build_chat(model, schema, content, instructions, schema_cache)?,
+        Api::Anthropic => build_anthropic(model, schema, content, instructions, schema_cache)?,
         Api::Gemini => build_gemini(model, schema, content, instructions)?,
         Api::Ollama => build_ollama(model, schema, content, instructions)?,
         Api::Cohere => build_cohere(model, schema, content, instructions)?,
-        Api::Together => build_together(model, schema, content, instructions)?,
+        Api::Together => build_together(model, schema, content, instructions, schema_cache)?,
         Api::Bedrock => build_bedrock(model, schema, content, instructions)?,
         Api::MistralOcr => build_mistral_ocr(model, schema, content, instructions)?,
         Api::Deepseek => build_deepseek(model, schema, content, instructions)?,
@@ -167,6 +180,7 @@ fn build_responses(
     schema: &Value,
     content: &Content,
     instructions: Option<&str>,
+    schema_cache: &OnceLock<Value>,
 ) -> Result<(String, Map<String, Value>)> {
     let document = if content.is_text() {
         json!({"type": "input_text", "text": content.text()})
@@ -182,7 +196,7 @@ fn build_responses(
         return Err(unsupported_media_error("responses", content));
     };
 
-    let strict_schema = openai_strict(schema)?;
+    let strict_schema = cached_schema(schema_cache, || openai_strict(schema))?;
     let mut body = Map::new();
     body.insert("model".to_string(), Value::String(model.model_name.clone()));
     body.insert(
@@ -267,6 +281,7 @@ fn build_chat(
     schema: &Value,
     content: &Content,
     instructions: Option<&str>,
+    schema_cache: &OnceLock<Value>,
 ) -> Result<(String, Map<String, Value>)> {
     let document = chat_document(content, "chat")?;
     let mut messages = system_messages(instructions);
@@ -276,7 +291,7 @@ fn build_chat(
     body.insert("model".to_string(), Value::String(model.model_name.clone()));
     body.insert("messages".to_string(), Value::Array(messages));
     if model.config.output_mode == Some(OutputMode::JsonSchema) {
-        let strict_schema = openai_strict(schema)?;
+        let strict_schema = cached_schema(schema_cache, || openai_strict(schema))?;
         body.insert(
             "response_format".to_string(),
             json!({
@@ -430,12 +445,13 @@ fn build_together(
     schema: &Value,
     content: &Content,
     instructions: Option<&str>,
+    schema_cache: &OnceLock<Value>,
 ) -> Result<(String, Map<String, Value>)> {
     let document = together_document(content)?;
     let mut body = Map::new();
     body.insert("model".to_string(), Value::String(model.model_name.clone()));
     if together_json_mode(model) {
-        let strict_schema = openai_strict(schema)?;
+        let strict_schema = cached_schema(schema_cache, || openai_strict(schema))?;
         // Together asks for a JSON instruction and a plain-text copy of the schema
         // in addition to response_format.
         let prompt = format!(
@@ -619,6 +635,7 @@ fn build_anthropic(
     schema: &Value,
     content: &Content,
     instructions: Option<&str>,
+    schema_cache: &OnceLock<Value>,
 ) -> Result<(String, Map<String, Value>)> {
     let document = if content.is_text() {
         text_block(&content.text())
@@ -653,7 +670,7 @@ fn build_anthropic(
         body.insert("system".to_string(), Value::String(instr.to_string()));
     }
     if model.config.output_mode == Some(OutputMode::JsonSchema) {
-        let adapted = anthropic_json(schema)?;
+        let adapted = cached_schema(schema_cache, || anthropic_json(schema))?;
         body.insert(
             "output_config".to_string(),
             json!({"format": {"type": "json_schema", "schema": adapted}}),
@@ -901,21 +918,20 @@ fn build_mistral_ocr(
     content: &Content,
     instructions: Option<&str>,
 ) -> Result<(String, Map<String, Value>)> {
-    if !content.is_pdf() {
-        return Err(Error::InvalidConfig(
-            "The mistral-ocr adapter supports only PDF inputs.".to_string(),
-        ));
-    }
+    let document = if content.is_pdf() {
+        json!({"type": "document_url", "document_url": content.data_uri()})
+    } else if MISTRAL_OCR_IMAGES.contains(&content.media_type.as_str()) {
+        json!({"type": "image_url", "image_url": content.data_uri()})
+    } else {
+        return Err(unsupported_media_error("mistral-ocr", content));
+    };
     let annotation_prompt = match instructions {
         Some(instr) if !instr.is_empty() => format!("{PROMPT}\n{instr}").trim().to_string(),
         _ => PROMPT.to_string(),
     };
     let mut body = Map::new();
     body.insert("model".to_string(), Value::String(model.model_name.clone()));
-    body.insert(
-        "document".to_string(),
-        json!({"type": "document_url", "document_url": content.data_uri()}),
-    );
+    body.insert("document".to_string(), document);
     body.insert(
         "document_annotation_format".to_string(),
         json!({
@@ -1123,6 +1139,13 @@ fn extract_tool_arguments<'a>(
         .ok_or_else(|| "The provider returned an unexpected response structure.".to_string())
 }
 
+fn cached_schema(cache: &OnceLock<Value>, build: impl FnOnce() -> Result<Value>) -> Result<&Value> {
+    if cache.get().is_none() {
+        let _ = cache.set(build()?);
+    }
+    Ok(cache.get().expect("adapted request schema"))
+}
+
 fn is_truthy(val: &Value) -> bool {
     match val {
         Value::Null => false,
@@ -1131,5 +1154,75 @@ fn is_truthy(val: &Value) -> bool {
         Value::String(s) => !s.is_empty(),
         Value::Array(a) => !a.is_empty(),
         Value::Object(o) => !o.is_empty(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::content::Content;
+    use crate::models::{Api, Model, ResolvedModel};
+    use reqwest::header::HeaderMap;
+    use serde_json::json;
+
+    fn resolved(api: Api) -> ResolvedModel {
+        ResolvedModel {
+            config: Model::new("custom:test").with_api_key("test-key"),
+            model_name: "test".to_string(),
+            api,
+            base_url: "https://example.com".to_string(),
+            headers: HeaderMap::new(),
+        }
+    }
+
+    fn invoice_schema() -> Value {
+        json!({
+            "type": "object",
+            "properties": {"total": {"type": "number"}},
+            "required": ["total"]
+        })
+    }
+
+    #[test]
+    fn request_reuses_adapted_schema_and_document_encoding() {
+        let schema = invoice_schema();
+        let content = Content::new(b"%PDF-1.7 fake".to_vec(), "application/pdf");
+        let cache = OnceLock::new();
+        let model = resolved(Api::Responses);
+
+        let (_, first) = request(&schema, &model, &content, None, &cache).unwrap();
+        let adapted = cache.get().expect("schema adapted on the first request") as *const Value;
+        let (_, retry) = request(
+            &schema,
+            &model,
+            &content,
+            Some("Correct these output validation errors:\n- total: invalid"),
+            &cache,
+        )
+        .unwrap();
+
+        assert_eq!(
+            cache.get().expect("schema kept for the retry") as *const Value,
+            adapted
+        );
+        assert_eq!(
+            first["input"][0]["content"][1]["file_data"],
+            retry["input"][0]["content"][1]["file_data"]
+        );
+        assert_eq!(
+            first["text"]["format"]["schema"],
+            retry["text"]["format"]["schema"]
+        );
+        assert_eq!(
+            retry["instructions"],
+            "Correct these output validation errors:\n- total: invalid"
+        );
+
+        let other = OnceLock::new();
+        request(&schema, &model, &content, None, &other).unwrap();
+        assert_ne!(
+            other.get().expect("new extraction adapts again") as *const Value,
+            adapted
+        );
     }
 }

@@ -18,6 +18,17 @@ _INCOMPLETE = "The model response was not completed."
 _INCOMPLETE_TOOL_CALL = "The model did not complete the extraction tool call."
 _WEB_IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 _CHAT_AUDIO = {"audio/mpeg": "mp3", "audio/wav": "wav"}
+_MISTRAL_OCR_IMAGES = {
+    "image/jpeg",
+    "image/png",
+    "image/avif",
+    "image/tiff",
+    "image/gif",
+    "image/heif",
+    "image/heic",
+    "image/bmp",
+    "image/webp",
+}
 # Bedrock Converse VideoBlock formats, keyed by the media types files and URLs use.
 _BEDROCK_VIDEOS = {
     "video/mp4": "mp4",
@@ -90,7 +101,8 @@ def request(
 ) -> Request:
     """Build the provider request, then merge the caller's generation settings into it."""
     build, _ = _ADAPTERS[model.api]
-    path, body = build(model, schema.model_json_schema(), content, instructions)
+    json_schema = content.reuse("json_schema", schema.model_json_schema)
+    path, body = build(model, json_schema, content, instructions)
     if model.api != "gemini":
         # Anthropic's max_tokens is a default, not a field callers are kept from configuring.
         managed = (body.keys() | _STRUCTURE_FIELDS) - {"max_tokens"}
@@ -127,7 +139,7 @@ def _build_responses(
         document = {"type": "input_file", "file_data": content.data_uri, "filename": filename}
     else:
         raise _unsupported_media_error(model.api, content)
-    strict_schema = openai_strict(schema)
+    strict_schema = content.reuse("openai_strict", lambda: openai_strict(schema))
     output = {"type": "json_schema", "name": "extract", "schema": strict_schema, "strict": True}
     body = {
         "model": model.model_name,
@@ -176,7 +188,7 @@ def _build_chat(
     prompt = PROMPT
     json_mode = _chat_json_mode(model)
     if json_mode:
-        strict_schema = openai_strict(schema)
+        strict_schema = content.reuse("openai_strict", lambda: openai_strict(schema))
         if schema_in_prompt:
             prompt = f"{PROMPT} Return JSON for this schema: {json.dumps(strict_schema)}"
         output = {"name": "extract", "strict": True, "schema": strict_schema}
@@ -266,7 +278,8 @@ def _build_anthropic(
     if instructions:
         body["system"] = instructions
     if model.config.output_mode == "json_schema":
-        output = {"type": "json_schema", "schema": anthropic_json(schema)}
+        adapted = content.reuse("anthropic_json", lambda: anthropic_json(schema))
+        output = {"type": "json_schema", "schema": adapted}
         body["output_config"] = {"format": output}
     else:
         tool = {"name": "extract", "description": _TOOL_DESCRIPTION, "input_schema": schema}
@@ -351,12 +364,16 @@ def _read_ollama(payload: dict[str, Any]) -> Any:
 def _build_mistral_ocr(
     model: ResolvedModel, schema: Schema, content: Content, instructions: str | None
 ) -> Request:
-    if not content.is_pdf:
-        raise ValueError("The mistral-ocr adapter supports only PDF inputs.")
+    if content.is_pdf:
+        document = {"type": "document_url", "document_url": content.data_uri}
+    elif content.media_type in _MISTRAL_OCR_IMAGES:
+        document = {"type": "image_url", "image_url": content.data_uri}
+    else:
+        raise _unsupported_media_error("mistral-ocr", content)
     output = {"name": "extract", "schema": schema, "strict": True}
     return "/ocr", {
         "model": model.model_name,
-        "document": {"type": "document_url", "document_url": content.data_uri},
+        "document": document,
         "document_annotation_format": {"type": "json_schema", "json_schema": output},
         "document_annotation_prompt": f"{PROMPT}\n{instructions or ''}".strip(),
         "bbox_annotation_format": None,
