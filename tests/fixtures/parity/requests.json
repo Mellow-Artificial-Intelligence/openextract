@@ -1338,6 +1338,119 @@
         "status": "error",
         "error_contains": "PDF, PNG, JPEG, and WebP"
       }
+    },
+    {
+      "id": "together-text",
+      "api": "together",
+      "model": "together:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        },
+        "has_response_format": true
+      }
+    },
+    {
+      "id": "together-png",
+      "api": "together",
+      "model": "together:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "image_url",
+          "image_url": {
+            "url": "data:image/png;base64,iVBORw=="
+          }
+        },
+        "has_response_format": true
+      }
+    },
+    {
+      "id": "together-wav",
+      "api": "together",
+      "model": "together:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "524946460000000057415645666d7420"
+      },
+      "schema": "invoice",
+      "media_type": "audio/wav",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "input_audio",
+          "input_audio": {
+            "data": "UklGRgAAAABXQVZFZm10IA==",
+            "format": "wav"
+          }
+        },
+        "has_response_format": true
+      }
+    },
+    {
+      "id": "together-pdf-unsupported",
+      "api": "together",
+      "model": "together:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "together-mp3-unsupported",
+      "api": "together",
+      "model": "together:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "49443304"
+      },
+      "schema": "invoice",
+      "media_type": "audio/mpeg",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "together-tool-text",
+      "api": "together",
+      "model": "together:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "output_mode": "tool",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/chat/completions",
+        "document": {
+          "type": "text",
+          "text": "Total: 42"
+        }
+      }
     }
   ]
 }

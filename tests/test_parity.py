@@ -94,6 +94,8 @@ def _reply(api: str, output_mode: str | None) -> dict[str, Any]:
         return {"answers": {"total": {"value": 42.0}}}
     if api == "chat" and output_mode == "json_schema":
         return output("chat-json")
+    if api == "together" and output_mode == "tool":
+        return output("together-tool")
     if api == "anthropic" and output_mode == "json_schema":
         return output("anthropic-json")
     return output(api)

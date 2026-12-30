@@ -147,6 +147,7 @@ fn reply_for(api: &str, output_mode: Option<&str>) -> Value {
         }),
         "openrouter-extractions" => json!({"answers": {"total": {"value": 42.0}}}),
         "chat" if output_mode == Some("json_schema") => output("chat-json", None),
+        "together" if output_mode == Some("tool") => output("together-tool", None),
         "anthropic" if output_mode == Some("json_schema") => output("anthropic-json", None),
         other => output(other, None),
     }
@@ -163,8 +164,10 @@ fn model_for(case: &Value, server: &MockServer) -> Model {
         .with_api_key("test-key")
         .with_max_retries(0)
         .with_validation_retries(0);
-    if case.get("output_mode").and_then(Value::as_str) == Some("json_schema") {
-        model = model.with_output_mode(OutputMode::JsonSchema);
+    match case.get("output_mode").and_then(Value::as_str) {
+        Some("json_schema") => model = model.with_output_mode(OutputMode::JsonSchema),
+        Some("tool") => model = model.with_output_mode(OutputMode::Tool),
+        _ => {}
     }
     model
 }

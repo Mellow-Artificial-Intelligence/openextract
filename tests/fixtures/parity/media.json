@@ -758,6 +758,107 @@
         "is_image": true,
         "is_pdf": false
       }
+    },
+    {
+      "id": "sniff-heic",
+      "source": {
+        "kind": "bytes",
+        "hex": "000000186674797068656963000000006d69663168656963"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/heic",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-heif",
+      "source": {
+        "kind": "bytes",
+        "hex": "00000014667479706d696631000000006d696166"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/heif",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-avif",
+      "source": {
+        "kind": "bytes",
+        "hex": "000000186674797061766966000000006d6966316d696166"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/avif",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "sniff-m4a",
+      "source": {
+        "kind": "bytes",
+        "hex": "00000018667479704d344120000000006d70343269736f6d"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "audio/mp4",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-heic",
+      "source": {
+        "kind": "path",
+        "name": "photo.heic",
+        "hex": "6e6f742d7468652d736e69666665642d74797065"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/heic",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-heif",
+      "source": {
+        "kind": "path",
+        "name": "photo.heif",
+        "hex": "6e6f742d7468652d736e69666665642d74797065"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/heif",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-avif",
+      "source": {
+        "kind": "path",
+        "name": "photo.avif",
+        "hex": "6e6f742d7468652d736e69666665642d74797065"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "image/avif",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
     }
   ]
 }
