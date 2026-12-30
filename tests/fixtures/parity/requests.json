@@ -1451,6 +1451,113 @@
           "text": "Total: 42"
         }
       }
+    },
+    {
+      "id": "bedrock-mp4",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "video/mp4",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "video": {
+            "format": "mp4",
+            "source": {
+              "bytes": "iVBORw=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-mov",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "video/quicktime",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "video": {
+            "format": "mov",
+            "source": {
+              "bytes": "iVBORw=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-webm",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "video/webm",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "video": {
+            "format": "webm",
+            "source": {
+              "bytes": "iVBORw=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-3gpp",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "video/3gpp",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "video": {
+            "format": "three_gp",
+            "source": {
+              "bytes": "iVBORw=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-avi-unsupported",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "66696c65"
+      },
+      "schema": "invoice",
+      "media_type": "video/x-msvideo",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
     }
   ]
 }

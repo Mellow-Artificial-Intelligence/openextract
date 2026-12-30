@@ -859,6 +859,66 @@
         "is_image": true,
         "is_pdf": false
       }
+    },
+    {
+      "id": "path-3gp",
+      "source": {
+        "kind": "path",
+        "name": "clip.3gp",
+        "hex": "000000186674797033677034"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "video/3gpp",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-3gpp",
+      "source": {
+        "kind": "path",
+        "name": "clip.3gpp",
+        "hex": "000000186674797033677034"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "video/3gpp",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-mov",
+      "source": {
+        "kind": "path",
+        "name": "clip.mov",
+        "hex": "6e6f742d612d7265616c2d6d6f76"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "video/quicktime",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "path-webm",
+      "source": {
+        "kind": "path",
+        "name": "clip.webm",
+        "hex": "6e6f742d612d7265616c2d7765626d"
+      },
+      "expect": {
+        "status": "ok",
+        "media_type": "video/webm",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": false
+      }
     }
   ]
 }
