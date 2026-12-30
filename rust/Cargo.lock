@@ -1144,6 +1144,7 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "clap_complete",
+ "encoding_rs",
  "httpdate",
  "jsonschema",
  "mime_guess",
