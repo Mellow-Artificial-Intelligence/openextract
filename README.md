@@ -91,9 +91,9 @@ or a URL.
 | --- | --- |
 | `schema` | The Pydantic model to fill. Field descriptions, constraints, and validators all apply. |
 | `model` | A `"provider:model"` string such as `"anthropic:claude-sonnet-5-5"`, or a configured [`Model`](#models-and-settings). |
-| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. URL downloads are capped at 50 MiB and follow at most three redirects, only to the same host and port. |
+| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. URL downloads are capped at 50 MiB, must finish within 30 seconds, and follow at most three redirects, only to the same host and port. |
 | `instructions` | Optional guidance for this call. |
-| `media_type` | Overrides detection. Text defaults to `text/plain`; otherwise the file extension, the URL's `Content-Type`, then the leading bytes decide. ISO-BMFF files are typed from their `ftyp` brands, so HEIC, HEIF, and AVIF are images and M4A is `audio/mp4`. |
+| `media_type` | Overrides detection. Type and subtype matching ignores case, surrounding space, and parameters such as `charset`. Text defaults to `text/plain`; otherwise the file extension, the URL's `Content-Type`, then the leading bytes decide. ISO-BMFF files are typed from their `ftyp` brands, so HEIC, HEIF, and AVIF are images and M4A is `audio/mp4`. |
 | `client` | Your own `httpx.Client` (or `httpx.AsyncClient`) for model requests. It stays open. Source URLs are fetched separately, without model credentials. |
 | `include_metadata` | OpenRouter Extractions only. Set to `True` to return an [`ExtractionResult`](#openrouter-extractions) with provider metadata. |
 
@@ -134,6 +134,56 @@ choose must support the input type and the structured output its adapter uses.
 
 An input type the adapter cannot encode raises `ValueError` before any request. A
 model that rejects an encoded input reports it as `ModelError`.
+
+### Input formats
+
+`Yes` means the adapter encodes that media type and sends a request. `No` means
+it raises `ValueError` first. The selected model may still reject an encoded
+input. `openai-responses` uses the `openai` row. `google-gla` and `gemini` use
+the `google` row. `groq`, `mistral`, `xai`, `cerebras`, and `huggingface` use
+the `openai-chat` encoding. `mistral` with `api="mistral-ocr"` is the
+`mistral-ocr` row. OpenRouter chat models use `openrouter`; Extractions and
+Decisions models use the matching rows below.
+
+<!-- provider-input-matrix:start -->
+
+| Route | Text | PNG/JPEG/WebP | GIF | HEIC/HEIF/BMP/TIFF | Other images | PDF | MP3/WAV | Other audio | Video |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `openai` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No |
+| `openai-chat` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
+| `anthropic` | Yes | Yes | Yes | No | No | Yes | No | No | No |
+| `google` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `openrouter` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
+| `openrouter-extractions` | Yes | Yes | No | No | No | Yes | No | No | No |
+| `openrouter-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `mistral-ocr` | No | No | No | No | No | Yes | No | No | No |
+| `cohere` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `bedrock` | Yes | Yes | Yes | No | No | Yes | No | No | No |
+| `ollama` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `openai-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `gemini-decisions` | Yes | Yes | Yes | Yes | No | Yes | No | No | No |
+
+| Route | DOC/DOCX | DOTX | RTF | ODT | ODS | ODP | PPT/PPTX | XLS/XLSX |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `openai` | Yes | No | Yes | Yes | No | No | Yes | Yes |
+| `openai-chat` | No | No | No | No | No | No | No | No |
+| `anthropic` | No | No | No | No | No | No | No | No |
+| `google` | Yes | Yes | No | Yes | Yes | Yes | Yes | Yes |
+| `openrouter` | No | No | No | No | No | No | No | No |
+| `openrouter-extractions` | No | No | No | No | No | No | No | No |
+| `openrouter-decisions` | No | No | No | No | No | No | No | No |
+| `mistral-ocr` | No | No | No | No | No | No | No | No |
+| `cohere` | No | No | No | No | No | No | No | No |
+| `bedrock` | No | No | No | No | No | No | No | No |
+| `ollama` | No | No | No | No | No | No | No | No |
+| `openai-decisions` | No | No | No | No | No | No | No | No |
+| `gemini-decisions` | No | No | No | No | No | No | No | No |
+
+<!-- provider-input-matrix:end -->
+
+`Text` includes `text/*`, JSON, XML, and JavaScript. `Other images` is any
+`image/*` type outside the named columns. `Other audio` is any `audio/*` type
+other than MP3 and WAV.
 
 - **Strict JSON Schema** (Responses, and Chat Completions in JSON Schema mode) asks
   for every declared field, including those with defaults, and rejects open-ended
@@ -340,7 +390,7 @@ exception as `__cause__` when there is one.
 | Exception | Raised when |
 | --- | --- |
 | `ModelError` | A model request fails, or the provider reports an HTTP or generation error. Exposes `status_code`, `code`, `provider`, `finish_reason`, and `native_finish_reason` when known. |
-| `SchemaValidationError` | The output does not match the schema, was refused or truncated, or the response is malformed. |
+| `SchemaValidationError` | The output does not match the schema, was refused or truncated, a Gemini prompt was blocked or generation stopped early, or the response is malformed. |
 | `ExtractionError` | A source URL cannot be fetched, or a provider key or Bedrock region is missing. |
 
 Invalid configuration and unsupported media raise `ValueError`; an unsupported model
@@ -359,7 +409,10 @@ Next step: Check the API key or authentication headers for the selected provider
 
 Messages include selected provider details rather than whole response bodies, with
 known credentials redacted. Schema errors list at most five field paths and never
-echo the invalid values. Chained exceptions keep full diagnostics and can contain
+echo the invalid values. Gemini prompt blocks and early stops name `blockReason`
+or `finishReason` and any blocked safety categories, without candidate text or
+other document content. Those failures, like other refusals and truncated output,
+fail immediately. Chained exceptions keep full diagnostics and can contain
 sensitive data, so handle them with care in logs. Match on exception classes and
 `ModelError` attributes, not message text.
 
