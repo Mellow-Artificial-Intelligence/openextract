@@ -6,8 +6,24 @@ use crate::error::{Error, ErrorCode, ModelError};
 use crate::schemas::ValidationFailure;
 
 const MAX_VALIDATION_DETAILS: usize = 5;
+const MAX_GEMINI_CATEGORIES: usize = 5;
 const TIMED_OUT: &str = "The provider or gateway timed out. Retry later or reduce \
                          the document size or output token budget.";
+const INVALID_RESPONSE_NEXT_STEP: &str = "Check that Model(api=...) and Model(base_url=...) match the provider. \
+     Use a model that supports the requested schema and input, and check output token limits.";
+const GEMINI_CONTENT_STOPS: &[&str] = &[
+    "SAFETY",
+    "PROHIBITED_CONTENT",
+    "BLOCKLIST",
+    "SPII",
+    "RECITATION",
+    "IMAGE_SAFETY",
+    "IMAGE_PROHIBITED_CONTENT",
+    "IMAGE_RECITATION",
+    "JAILBREAK",
+    "MODEL_ARMOR",
+    "ESCALATION",
+];
 
 pub fn validation_details(errors: &[ValidationFailure]) -> String {
     let mut lines = Vec::new();
@@ -39,10 +55,109 @@ pub fn validation_message(errors: &[ValidationFailure], attempts: usize) -> Stri
 
 pub fn invalid_response_message(detail: &str, context: &str) -> String {
     format!(
-        "Invalid {context}: {detail}\n\
-         Next step: Check that Model(api=...) and Model(base_url=...) match the provider. \
-         Use a model that supports the requested schema and input, and check output token limits."
+        "Invalid {context}: {detail}\nNext step: {}",
+        invalid_next_step(detail)
     )
+}
+
+/// Content-free reason when Gemini blocked the prompt or stopped early.
+pub(crate) fn gemini_stop_detail(payload: &Map<String, Value>) -> Option<String> {
+    if let Some(feedback) = payload.get("promptFeedback").and_then(Value::as_object)
+        && let Some(reason) = gemini_token(feedback.get("blockReason"))
+    {
+        return Some(gemini_reason_message(
+            "blocked the prompt",
+            reason,
+            feedback,
+        ));
+    }
+    let candidates = payload.get("candidates");
+    if candidates.is_none() || matches!(candidates, Some(Value::Array(items)) if items.is_empty()) {
+        return Some("Gemini returned no candidates.".to_string());
+    }
+    let candidate = candidates
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+        .and_then(Value::as_object)?;
+    let finish = candidate.get("finishReason").and_then(Value::as_str);
+    if finish == Some("STOP") {
+        return None;
+    }
+    let reason = gemini_token(candidate.get("finishReason")).unwrap_or("unspecified");
+    Some(gemini_reason_message(
+        "stopped generation",
+        reason,
+        candidate,
+    ))
+}
+
+fn gemini_reason_message(action: &str, reason: &str, container: &Map<String, Value>) -> String {
+    let categories = gemini_blocked_categories(container);
+    let extra = if categories.is_empty() {
+        String::new()
+    } else {
+        format!("; categories: {}", categories.join(", "))
+    };
+    format!("Gemini {action} ({reason}{extra}).")
+}
+
+fn gemini_blocked_categories(container: &Map<String, Value>) -> Vec<String> {
+    let Some(ratings) = container.get("safetyRatings").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut categories = Vec::new();
+    for rating in ratings {
+        let Some(rating) = rating.as_object() else {
+            continue;
+        };
+        if rating.get("blocked").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        if let Some(category) = gemini_token(rating.get("category")) {
+            categories.push(category.to_string());
+        }
+        if categories.len() == MAX_GEMINI_CATEGORIES {
+            break;
+        }
+    }
+    categories
+}
+
+fn gemini_token(value: Option<&Value>) -> Option<&str> {
+    let text = value.and_then(Value::as_str)?;
+    let mut chars = text.chars();
+    let first = chars.next()?;
+    if !first.is_ascii_uppercase() || text.len() > 64 {
+        return None;
+    }
+    chars
+        .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == '_')
+        .then_some(text)
+}
+
+fn invalid_next_step(detail: &str) -> &'static str {
+    if detail.starts_with("Gemini blocked the prompt") {
+        return "Revise the source or instructions so the prompt meets the provider's safety policy.";
+    }
+    if detail.starts_with("Gemini returned no candidates") {
+        return "Check the source and Gemini prompt feedback; the provider returned no candidates.";
+    }
+    if !detail.starts_with("Gemini stopped generation") {
+        return INVALID_RESPONSE_NEXT_STEP;
+    }
+    if detail.contains("(MAX_TOKENS") || detail.contains("(CONTINUATION") {
+        return "Increase maxOutputTokens in Model(settings=...), or simplify the schema.";
+    }
+    if GEMINI_CONTENT_STOPS
+        .iter()
+        .any(|token| detail.contains(&format!("({token}")))
+    {
+        return "Revise the source or instructions so the output meets the provider's content policy.";
+    }
+    if detail.contains("(MALFORMED_FUNCTION_CALL") || detail.contains("(MALFORMED_RESPONSE") {
+        return "Simplify the extraction schema or retry with a model that supports the requested output.";
+    }
+    "Retry with a simpler schema or different Model(settings=...), or inspect the Gemini finish reason."
 }
 
 pub fn request_error(err: reqwest::Error, attempts: usize) -> Error {
