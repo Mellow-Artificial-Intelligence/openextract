@@ -262,7 +262,7 @@ jobs:
         run: |
           rustc --version
           cargo llvm-cov --version
-          # Measured 86.78% line coverage on this branch after closing schema,
+          # Measured 86.69% line coverage on this branch after closing schema,
           # field-spec, CLI, and typed metadata gaps. The floor sits slightly
           # below that so unrelated llvm-cov rounding cannot flake the job.
           cargo llvm-cov --locked --fail-under-lines 85
