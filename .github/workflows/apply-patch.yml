@@ -16,6 +16,7 @@ jobs:
           git fetch https://github.com/Mellow-Artificial-Intelligence/openextract.git main
           git merge --no-commit FETCH_HEAD || true
           git checkout FETCH_HEAD -- README.md
+          git checkout HEAD -- .github/workflows/rust.yml
           python3 - <<'PY'
           p = "README.md"
           s = open(p).read()
