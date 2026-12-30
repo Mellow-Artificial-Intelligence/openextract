@@ -30,6 +30,7 @@ KEY_HEADERS = {"anthropic": ("x-api-key", "env-key"), "gemini": ("x-goog-api-key
         ("xai:x", "chat", "https://api.x.ai/v1", "XAI_API_KEY"),
         ("cerebras:x", "chat", "https://api.cerebras.ai/v1", "CEREBRAS_API_KEY"),
         ("huggingface:x", "chat", "https://router.huggingface.co/v1", "HF_TOKEN"),
+        ("together:x", "together", "https://api.together.ai/v1", "TOGETHER_API_KEY"),
         ("cohere:x", "cohere", "https://api.cohere.com/v2", "CO_API_KEY"),
     ],
 )
@@ -149,8 +150,9 @@ def test_custom_chat_endpoint_and_settings(provider):
 
 
 @pytest.mark.parametrize("mode", ["tool", "json_schema"])
-def test_chat_output_mode_is_explicit(mode):
-    assert resolve(configured("openai-chat:test", output_mode=mode)).config.output_mode == mode
+@pytest.mark.parametrize("name", ["openai-chat:test", "together:test"])
+def test_chat_output_mode_is_explicit(name, mode):
+    assert resolve(configured(name, output_mode=mode)).config.output_mode == mode
 
 
 @pytest.mark.parametrize(

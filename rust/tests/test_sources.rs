@@ -91,8 +91,39 @@ async fn test_path_reading_missing_file_and_office_extensions() {
     }
 }
 
+fn ftyp(major: &[u8], compatible: &[u8], size: Option<u32>, extra: &[u8]) -> Vec<u8> {
+    let mut body = b"ftyp".to_vec();
+    body.extend_from_slice(major);
+    body.extend_from_slice(&[0, 0, 0, 0]);
+    body.extend_from_slice(compatible);
+    let declared = size.unwrap_or((4 + body.len()) as u32);
+    let mut bytes = declared.to_be_bytes().to_vec();
+    bytes.extend_from_slice(&body);
+    bytes.extend_from_slice(extra);
+    bytes
+}
+
 #[test]
 fn test_sniff_media_types() {
+    let heic = ftyp(b"heic", b"mif1heic", None, b"");
+    let heix = ftyp(b"heix", b"", None, b"");
+    let heic_compat = ftyp(b"mif1", b"heicmiaf", None, b"");
+    let heif = ftyp(b"mif1", b"miaf", None, b"");
+    let heif_seq = ftyp(b"msf1", b"", None, b"");
+    let avif = ftyp(b"avif", b"mif1miaf", None, b"");
+    let avis = ftyp(b"avis", b"", None, b"");
+    let avif_compat = ftyp(b"mif1", b"avifmiaf", None, b"");
+    let m4a = ftyp(b"M4A ", b"mp42isom", None, b"");
+    let m4b = ftyp(b"M4B ", b"", None, b"");
+    let m4a_compat = ftyp(b"mp42", b"isomM4A ", None, b"");
+    let mp4 = ftyp(b"mp42", b"", None, b"");
+    let qt = ftyp(b"qt  ", b"", None, b"");
+    let isom = ftyp(b"isom", b"iso2mp41", None, b"");
+    let brand_after_box = ftyp(b"mp42", b"", None, b"heic");
+    let size_zero = ftyp(b"mp42", b"M4A ", Some(0), b"");
+    let size_short = ftyp(b"heic", b"", Some(12), b"");
+    let leftover = ftyp(b"mp42", b"iso", None, b"");
+
     let cases: &[(&[u8], Option<&str>)] = &[
         (b"%PDF-1.4", Some("application/pdf")),
         (b"\x89PNG....", Some("image/png")),
@@ -105,6 +136,25 @@ fn test_sniff_media_types() {
         (b"RIFF\x00\x00\x00\x00WAVEfmt ", Some("audio/wav")),
         (b"RIFF\x00\x00\x00\x00AVI LIST", None),
         (b"\x00\x00\x00\x18ftypmp42", Some("video/mp4")),
+        (b"\x00\x00\x00\x08ftyp", Some("video/mp4")),
+        (&mp4, Some("video/mp4")),
+        (&qt, Some("video/mp4")),
+        (&isom, Some("video/mp4")),
+        (&heic, Some("image/heic")),
+        (&heix, Some("image/heic")),
+        (&heic_compat, Some("image/heic")),
+        (&heif, Some("image/heif")),
+        (&heif_seq, Some("image/heif")),
+        (&avif, Some("image/avif")),
+        (&avis, Some("image/avif")),
+        (&avif_compat, Some("image/avif")),
+        (&m4a, Some("audio/mp4")),
+        (&m4b, Some("audio/mp4")),
+        (&m4a_compat, Some("audio/mp4")),
+        (&brand_after_box, Some("video/mp4")),
+        (&size_zero, Some("audio/mp4")),
+        (&size_short, Some("image/heic")),
+        (&leftover, Some("video/mp4")),
         ("plain text, café".as_bytes(), Some("text/plain")),
         (b"\xff\xfeC\x00a\x00f\x00\xe9\x00", Some("text/plain")),
         (b"\x00\x00\xfe\xff\x00\x00\x00A", Some("text/plain")),
