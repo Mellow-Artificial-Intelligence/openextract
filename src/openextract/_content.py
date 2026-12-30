@@ -102,15 +102,8 @@ class Content:
 
     @property
     def is_empty(self) -> bool:
-        """Whether there is nothing to extract.
-
-        Zero-length content is empty for every media type. Text is also empty
-        when it contains only whitespace. Non-text payloads with any bytes are
-        not empty, even if those bytes would be whitespace as text.
-        """
-        if not self.data:
-            return True
-        return self.is_text and not self.text.strip()
+        """True for zero-length content, or text that is only whitespace."""
+        return not self.data or (self.is_text and not self.text.strip())
 
 
 def load(source: Source, media_type: str | None) -> Content:

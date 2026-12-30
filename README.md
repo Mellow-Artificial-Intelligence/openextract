@@ -92,7 +92,7 @@ or a URL.
 | --- | --- |
 | `schema` | The Pydantic model to fill. Field descriptions, constraints, and validators all apply. |
 | `model` | A `"provider:model"` string such as `"anthropic:claude-sonnet-5-5"`, or a configured [`Model`](#models-and-settings). |
-| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. URL downloads are capped at 50 MiB, must finish within 30 seconds, and follow at most three redirects, only to the same host and port. Empty sources are rejected before any model request: no bytes, or text that is only whitespace. |
+| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. URL downloads are capped at 50 MiB, must finish within 30 seconds, and follow at most three redirects, only to the same host and port. Empty sources (no bytes, or whitespace-only text) are rejected before any request. |
 | `instructions` | Optional guidance for this call. |
 | `media_type` | Overrides detection. Type and subtype matching ignores case, surrounding space, and parameters such as `charset`. Text defaults to `text/plain`; otherwise the file extension, the URL's `Content-Type`, then the leading bytes decide. ISO-BMFF files are typed from their `ftyp` brands, so HEIC, HEIF, and AVIF are images and M4A is `audio/mp4`. |
 | `client` | Your own `httpx.Client` (or `httpx.AsyncClient`) for model requests. It stays open. Source URLs are fetched separately, without model credentials. |
