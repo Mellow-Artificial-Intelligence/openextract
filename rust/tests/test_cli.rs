@@ -13,6 +13,123 @@ fn bin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_openextract"))
 }
 
+fn completion_stdout(shell: &str) -> String {
+    let assert = bin()
+        .args(["--completions", shell])
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("OPENEXTRACT_MODEL")
+        .assert()
+        .success()
+        .stderr(predicate::str::is_empty());
+    String::from_utf8(assert.get_output().stdout.clone()).unwrap()
+}
+
+fn assert_completion_script(shell: &str, markers: &[&str]) {
+    let script = completion_stdout(shell);
+    assert!(
+        !script.trim().is_empty(),
+        "{shell} completion script should not be empty"
+    );
+    assert!(
+        serde_json::from_str::<Value>(&script).is_err(),
+        "{shell} completions are a shell script, not JSON"
+    );
+    for marker in markers {
+        assert!(
+            script.contains(marker),
+            "{shell} completions should contain {marker:?}"
+        );
+    }
+}
+
+#[test]
+fn test_shell_completions_generated_from_cli_definition() {
+    assert_completion_script(
+        "bash",
+        &[
+            "openextract",
+            "--model",
+            "--field",
+            "--schema",
+            "--list-providers",
+            "--completions",
+        ],
+    );
+    assert_completion_script(
+        "zsh",
+        &[
+            "#compdef openextract",
+            "--model",
+            "--field",
+            "--schema",
+            "--list-providers",
+            "--completions",
+        ],
+    );
+    assert_completion_script(
+        "fish",
+        &[
+            "complete -c openextract",
+            "model",
+            "field",
+            "schema",
+            "list-providers",
+            "completions",
+        ],
+    );
+    assert_completion_script(
+        "powershell",
+        &[
+            "Register-ArgumentCompleter",
+            "openextract",
+            "model",
+            "field",
+            "schema",
+            "list-providers",
+            "completions",
+        ],
+    );
+    assert_completion_script("elvish", &["openextract", "model", "field"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn test_bash_completions_parse_as_bash() {
+    let script = completion_stdout("bash");
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("openextract.bash");
+    std::fs::write(&path, script).unwrap();
+    let status = std::process::Command::new("bash")
+        .args(["-n", path.to_str().unwrap()])
+        .status()
+        .expect("bash is required to syntax-check generated completions");
+    assert!(
+        status.success(),
+        "generated bash completions failed bash -n"
+    );
+}
+
+#[test]
+fn test_shell_completions_reject_unknown_shell_and_appear_in_help() {
+    bin()
+        .args(["--completions", "tcsh"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("invalid value"))
+        .stderr(predicate::str::contains("tcsh"));
+
+    bin()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("--completions"))
+        .stdout(predicate::str::contains("bash"))
+        .stdout(predicate::str::contains("zsh"))
+        .stdout(predicate::str::contains("fish"))
+        .stdout(predicate::str::contains("powershell"));
+}
+
 #[test]
 fn test_list_providers_outputs_valid_json() {
     let assert = bin()
@@ -685,4 +802,103 @@ fn test_cli_failed_output_write_preserves_existing_file() {
         std::fs::read_to_string(&out_file).unwrap(),
         "PREVIOUS RESULT\n"
     );
+}
+
+#[test]
+fn test_cli_rejects_invalid_schema_model_headers_and_settings() {
+    bin()
+        .args(["-f", "total:number", "--text", "42"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("Missing --model"));
+
+    bin()
+        .args(["-m", "openai:gpt-6.1-sol", "--text", "42"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Provide a schema"));
+
+    bin()
+        .args(["--print-schema", "--schema", "{not json"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Invalid JSON in --schema"));
+
+    let dir = tempdir().unwrap();
+    let schema_file = dir.path().join("array-schema.json");
+    std::fs::write(&schema_file, "[1, 2]").unwrap();
+    bin()
+        .args(["--print-schema", "--schema", schema_file.to_str().unwrap()])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains(
+            "--schema must be a JSON Schema object",
+        ));
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "-H",
+            "NoColon",
+            "-f",
+            "total:number",
+            "--text",
+            "42",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Invalid --header"));
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "-H",
+            ": value",
+            "-f",
+            "total:number",
+            "--text",
+            "42",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Empty header name"));
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "--settings",
+            "[]",
+            "-f",
+            "total:number",
+            "--text",
+            "42",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--settings must be a JSON object"));
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "--settings",
+            "{bad",
+            "-f",
+            "total:number",
+            "--text",
+            "42",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Invalid JSON in --settings"));
+
+    bin()
+        .args(["--print-schema", "-f", "total:number", "-f", "total:string"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Duplicate --field"));
 }

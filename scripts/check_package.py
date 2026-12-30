@@ -9,9 +9,9 @@ import sys
 from pathlib import Path
 
 # Bytes on CPython 3.12 for Linux x86_64. package_bytes counts installed sources
-# plus METADATA, which embeds the README. The wheel cap is 41,000 because current
-# main already exceeds 40,000 bytes, and this branch measures 40,209.
-LIMITS = {"wheel_bytes": 41_000, "package_bytes": 120_000, "runtime_bytes": 11_500_000}
+# plus METADATA, which embeds the README. The wheel cap is 42,000 because current
+# main already raised it for charset and BOM decoding.
+LIMITS = {"wheel_bytes": 42_000, "package_bytes": 120_000, "runtime_bytes": 11_500_000}
 # Exact names, so an added or replaced dependency needs an explicit review.
 DEPENDENCIES = {
     "direct_dependencies": ["httpx", "pydantic"],
