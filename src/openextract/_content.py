@@ -1,5 +1,6 @@
 """Read a source into bytes and a media type."""
 
+import asyncio
 import base64
 import mimetypes
 import os
@@ -47,6 +48,11 @@ _SIGNATURES = {
     b"OggS": "audio/ogg",
 }
 _RIFF_FORMATS = {b"WEBP": "image/webp", b"WAVE": "audio/wav"}
+# ISO-BMFF ``ftyp`` brands. HEIC and AVIF files also list the generic HEIF brands.
+_AVIF_BRANDS = frozenset({b"avif", b"avis"})
+_HEIC_BRANDS = frozenset({b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs"})
+_HEIF_BRANDS = frozenset({b"mif1", b"msf1"})
+_M4A_BRANDS = frozenset({b"M4A ", b"M4B ", b"M4P "})
 # HTTPX applies this to each connect, read, write, or pool wait, not to the
 # download as a whole. A peer that keeps sending data can otherwise run forever.
 _URL_TIMEOUT_SECONDS = 30.0
@@ -111,16 +117,27 @@ def load(source: Source, media_type: str | None) -> Content:
     if isinstance(source, str):
         return _content(source.encode(), media_type or "text/plain")
     path = os.fspath(source)
-    return _content(Path(path).read_bytes(), media_type, name=path)
+    return _content(_read_path(path), media_type, name=path)
 
 
 async def load_async(source: Source, media_type: str | None) -> Content:
-    """Like :func:`load`, fetching URLs without blocking. Local files are read synchronously."""
-    if not _is_url(source):
-        return load(source, media_type)
-    with _fetch_errors():
-        data, final, header = await _fetch_async(source, MAX_DOWNLOAD_BYTES)
-    return _content(data, media_type, name=final.path, header=header)
+    """Like :func:`load`, fetching URLs and reading local files without blocking."""
+    if _is_url(source):
+        with _fetch_errors():
+            data, final, header = await _fetch_async(source, MAX_DOWNLOAD_BYTES)
+        return _content(data, media_type, name=final.path, header=header)
+    if isinstance(source, bytes):
+        return _content(source, media_type)
+    if isinstance(source, str):
+        return _content(source.encode(), media_type or "text/plain")
+    path = os.fspath(source)
+    data = await asyncio.to_thread(_read_path, path)
+    return _content(data, media_type, name=path)
+
+
+def _read_path(path: str) -> bytes:
+    """Read a local file. ``load_async`` runs this in a worker thread."""
+    return Path(path).read_bytes()
 
 
 def _is_url(source: Source) -> TypeGuard[str]:
@@ -348,12 +365,49 @@ def _sniff(data: bytes) -> str | None:
     if data.startswith(b"RIFF"):
         return _RIFF_FORMATS.get(data[8:12])
     if data[4:8] == b"ftyp":
-        return "video/mp4"
+        return _iso_bmff_media_type(data)
     try:
         data.decode()
     except UnicodeDecodeError:
         return None
     return "text/plain"
+
+
+def _ftyp_brands(data: bytes) -> set[bytes]:
+    """Return the major and compatible brands in an ISO-BMFF ``ftyp`` box."""
+    brands: set[bytes] = set()
+    if len(data) < 12:
+        return brands
+    brands.add(data[8:12])
+    size = int.from_bytes(data[:4], "big")
+    if size >= 16:
+        end = min(size, len(data))
+    elif size == 0:
+        end = len(data)
+    else:
+        return brands
+    offset = 16
+    while offset + 4 <= end:
+        brands.add(data[offset : offset + 4])
+        offset += 4
+    return brands
+
+
+def _iso_bmff_media_type(data: bytes) -> str:
+    """Classify an ISO-BMFF file from its ``ftyp`` brands.
+
+    Unrecognized brands stay ``video/mp4``, matching earlier detection.
+    """
+    brands = _ftyp_brands(data)
+    if brands & _AVIF_BRANDS:
+        return "image/avif"
+    if brands & _HEIC_BRANDS:
+        return "image/heic"
+    if brands & _HEIF_BRANDS:
+        return "image/heif"
+    if brands & _M4A_BRANDS:
+        return "audio/mp4"
+    return "video/mp4"
 
 
 @contextmanager
