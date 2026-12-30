@@ -24,6 +24,9 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- A weekly Dependency audit workflow scans the locked Rust and Python graphs
+  for known security advisories. Dependabot also opens grouped weekly pull
+  requests for Cargo updates under `rust/`.
 - Python CI runs the offline test suite against the minimum `httpx` and
   `pydantic` versions declared in `pyproject.toml`, on Python 3.12 and 3.13.
   The job reads those floors from the package metadata.
@@ -52,6 +55,9 @@ timing when that is known.
   separate deadline now covers the whole download, including redirects. A
   server that sends data slowly can no longer keep the download open
   indefinitely. The error is `ExtractionError` and does not include the URL.
+- Locked `serde`, `serde_core`, and `serde_derive` move from yanked 1.0.229 to
+  1.0.230. The yank is not a RustSec advisory. Manifest constraints are
+  unchanged.
 - Python source-URL downloads match the Rust port. The body is streamed and
   capped at 50 MiB, including when `Content-Length` is missing or smaller than
   the body. A declared length above the cap is rejected before the body is
