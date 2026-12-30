@@ -1,0 +1,30 @@
+name: apply-patch
+on: push
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: docs/examples-readme
+          fetch-depth: 0
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch https://github.com/Mellow-Artificial-Intelligence/openextract.git main
+          git merge --no-commit FETCH_HEAD || true
+          git checkout FETCH_HEAD -- README.md
+          python3 - <<'PY'
+          p = "README.md"
+          s = open(p).read()
+          old = "them. One failure does not cancel the rest.\n\n## Development"
+          new = "them. One failure does not cancel the rest.\n\nSee [`examples/README.md`](examples/README.md) for what each example shows, how\nto run it, and which API key environment variables it needs.\n\n## Development"
+          assert s.count(old) == 1
+          open(p, "w").write(s.replace(old, new, 1))
+          PY
+          rm .github/workflows/apply-patch.yml
+          git add -A
+          git commit -m "Merge main and keep only the examples README link"
+          git push
