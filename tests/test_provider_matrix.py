@@ -36,7 +36,8 @@ FORMATS: dict[str, tuple[str, ...]] = {
     "AVIF": ("image/avif",),
     "Other images": ("image/svg+xml",),
     "PDF": ("application/pdf",),
-    "MP3/WAV": ("audio/mpeg", "audio/wav"),
+    "MP3": ("audio/mpeg",),
+    "WAV": ("audio/wav",),
     "Other audio": ("audio/flac", "audio/ogg"),
     "Video": ("video/mp4", "video/webm"),
     "DOC/DOCX": (
@@ -111,6 +112,7 @@ ROUTES: dict[str, Route] = {
         output("mistral-ocr"),
     ),
     "cohere": _general("cohere", "cohere"),
+    "together": _general("together", "together"),
     "bedrock": _general("bedrock", "bedrock", base_url="https://example.com"),
     "ollama": _general("ollama", "ollama"),
     "openai-decisions": Route(

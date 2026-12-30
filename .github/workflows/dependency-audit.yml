@@ -1,0 +1,77 @@
+name: Dependency audit
+
+# Scheduled advisory scan of the locked Rust and Python graphs. Path filters
+# are omitted so a skipped required check cannot block merge later, and so a
+# newly published advisory still fails this workflow when the lockfiles have
+# not changed.
+
+on:
+  schedule:
+    # Weekly, Monday 06:17 UTC. Offset from the hour to avoid the GitHub
+    # Actions stampede at :00.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: dependency-audit-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python advisory scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Export locked Python dependencies
+        run: uv export --frozen --no-emit-project --all-groups --output-file /tmp/audit-requirements.txt
+      - name: Audit locked Python dependencies
+        # Pin pip-audit: uvx without a version would float. Hashes stay in the
+        # export so --disable-pip can audit the lockfile without installing it.
+        run: uvx pip-audit==2.10.1 --disable-pip --requirement /tmp/audit-requirements.txt
+
+  rust:
+    name: Rust advisory scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read pinned toolchain
+        id: toolchain
+        shell: bash
+        run: |
+          channel=$(awk -F'"' '/^channel /{print $2; exit}' rust/rust-toolchain.toml)
+          test -n "$channel"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "Pinned toolchain $channel"
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --version 0.23.0 --locked
+
+      - name: Audit locked Rust dependencies
+        working-directory: rust
+        # Fail on RustSec vulnerabilities and on yanked crates. Unmaintained
+        # and unsound warnings stay informational.
+        run: cargo audit --deny yanked

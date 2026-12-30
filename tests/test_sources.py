@@ -1,12 +1,14 @@
 """Sources: text, paths, URLs, and bytes become content with a detected media type."""
 
+import asyncio
 import mimetypes
+import threading
 from pathlib import Path
 
 import httpx
 import pytest
 
-from openextract import ExtractionError, _content, extract
+from openextract import ExtractionError, _content, extract, extract_async
 from tests.helpers import Invoice, configured, output
 
 PDF_BYTES = b"%PDF-1.7 fake"
@@ -15,6 +17,15 @@ PDF_FILE = {
     "filename": "document.pdf",
     "file_data": "data:application/pdf;base64,JVBERi0xLjcgZmFrZQ==",
 }
+
+
+def ftyp(
+    major: bytes, compatible: bytes = b"", *, size: int | None = None, extra: bytes = b""
+) -> bytes:
+    """A minimal ISO-BMFF file that starts with an ``ftyp`` box."""
+    body = b"ftyp" + major + b"\x00\x00\x00\x00" + compatible
+    declared = 4 + len(body) if size is None else size
+    return declared.to_bytes(4, "big") + body + extra
 
 
 def document(provider):
@@ -62,6 +73,123 @@ async def test_missing_path_raises_file_not_found(run):
         await run(Invoice, configured(), Path("/missing/invoice.pdf"))
 
 
+async def test_async_directory_path_raises_is_a_directory(tmp_path):
+    with pytest.raises(IsADirectoryError):
+        await extract_async(Invoice, configured(), tmp_path)
+
+
+async def test_async_unreadable_path_raises_permission_error(tmp_path):
+    path = tmp_path / "invoice.pdf"
+    path.write_bytes(PDF_BYTES)
+    path.chmod(0)
+    try:
+        with pytest.raises(PermissionError):
+            await extract_async(Invoice, configured(), path)
+        with pytest.raises(PermissionError):
+            extract(Invoice, configured(), path)
+    finally:
+        path.chmod(0o644)
+
+
+def _block_path_reads(monkeypatch):
+    """Hold ``Path.read_bytes`` until the test releases it. Returns the two events."""
+    entered = threading.Event()
+    release = threading.Event()
+    original = Path.read_bytes
+
+    def blocked(self):
+        entered.set()
+        if not release.wait(2):
+            raise TimeoutError("timed out waiting to finish the local file read")
+        return original(self)
+
+    monkeypatch.setattr(Path, "read_bytes", blocked)
+    return entered, release
+
+
+async def test_async_local_file_read_does_not_block_the_event_loop(provider, tmp_path, monkeypatch):
+    path = tmp_path / "invoice.pdf"
+    path.write_bytes(PDF_BYTES)
+    entered, release = _block_path_reads(monkeypatch)
+
+    extraction = asyncio.create_task(extract_async(Invoice, configured(), path))
+    try:
+        assert await asyncio.to_thread(entered.wait, 2)
+        heartbeat = asyncio.Event()
+
+        async def beat():
+            heartbeat.set()
+
+        await beat()
+        assert heartbeat.is_set()
+        assert not extraction.done()
+        release.set()
+        assert await extraction == Invoice(total=42)
+        assert document(provider) == PDF_FILE
+    finally:
+        release.set()
+        if not extraction.done():
+            extraction.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await extraction
+
+
+async def test_concurrent_async_local_file_reads_overlap(provider, tmp_path, monkeypatch):
+    first = tmp_path / "first.pdf"
+    second = tmp_path / "second.pdf"
+    first.write_bytes(PDF_BYTES)
+    second.write_bytes(PDF_BYTES)
+    started = 0
+    both_started = threading.Event()
+    release = threading.Event()
+    original = Path.read_bytes
+    lock = threading.Lock()
+
+    def blocked(self):
+        nonlocal started
+        with lock:
+            started += 1
+            if started == 2:
+                both_started.set()
+        if not release.wait(2):
+            raise TimeoutError("timed out waiting to finish the local file read")
+        return original(self)
+
+    monkeypatch.setattr(Path, "read_bytes", blocked)
+    tasks = [
+        asyncio.create_task(extract_async(Invoice, configured(), first)),
+        asyncio.create_task(extract_async(Invoice, configured(), second)),
+    ]
+    try:
+        assert await asyncio.to_thread(both_started.wait, 2)
+        release.set()
+        assert await asyncio.gather(*tasks) == [Invoice(total=42), Invoice(total=42)]
+        assert len(provider.requests) == 2
+    finally:
+        release.set()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+
+
+async def test_cancelling_extract_async_during_a_local_file_read(provider, tmp_path, monkeypatch):
+    path = tmp_path / "invoice.pdf"
+    path.write_bytes(PDF_BYTES)
+    entered, release = _block_path_reads(monkeypatch)
+
+    extraction = asyncio.create_task(extract_async(Invoice, configured(), path))
+    try:
+        assert await asyncio.to_thread(entered.wait, 2)
+        extraction.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(extraction, 1)
+        assert provider.requests == []
+    finally:
+        release.set()
+
+
 def test_office_extensions_do_not_depend_on_the_system_media_type_table(monkeypatch, tmp_path):
     monkeypatch.setattr(mimetypes, "guess_type", lambda name: (None, None))
     for media_type, extension in _content.DOCUMENT_EXTENSIONS.items():
@@ -91,6 +219,25 @@ async def test_bytes_are_typed_by_their_leading_bytes(run, provider):
         (b"RIFF\x00\x00\x00\x00WAVEfmt ", "audio/wav"),
         (b"RIFF\x00\x00\x00\x00AVI LIST", None),
         (b"\x00\x00\x00\x18ftypmp42", "video/mp4"),
+        (b"\x00\x00\x00\x08ftyp", "video/mp4"),
+        (ftyp(b"mp42"), "video/mp4"),
+        (ftyp(b"qt  "), "video/mp4"),
+        (ftyp(b"isom", b"iso2mp41"), "video/mp4"),
+        (ftyp(b"heic", b"mif1heic"), "image/heic"),
+        (ftyp(b"heix"), "image/heic"),
+        (ftyp(b"mif1", b"heicmiaf"), "image/heic"),
+        (ftyp(b"mif1", b"miaf"), "image/heif"),
+        (ftyp(b"msf1"), "image/heif"),
+        (ftyp(b"avif", b"mif1miaf"), "image/avif"),
+        (ftyp(b"avis"), "image/avif"),
+        (ftyp(b"mif1", b"avifmiaf"), "image/avif"),
+        (ftyp(b"M4A ", b"mp42isom"), "audio/mp4"),
+        (ftyp(b"M4B "), "audio/mp4"),
+        (ftyp(b"mp42", b"isomM4A "), "audio/mp4"),
+        (ftyp(b"mp42", extra=b"heic"), "video/mp4"),
+        (ftyp(b"mp42", size=0, compatible=b"M4A "), "audio/mp4"),
+        (ftyp(b"heic", size=12), "image/heic"),
+        (ftyp(b"mp42", compatible=b"iso"), "video/mp4"),
         (b"plain text, caf\xc3\xa9", "text/plain"),
         (b"\xff\xfe\x00\x01", None),
     ],
@@ -113,6 +260,45 @@ def test_uninferable_media_type_raises():
     ids=["bytes", "text"],
 )
 async def test_explicit_media_type_wins(run, provider, source, media_type, expected):
+    await run(Invoice, configured(), source, media_type=media_type)
+    assert document(provider) == expected
+
+
+@pytest.mark.parametrize(
+    "source,media_type,stored,expected",
+    [
+        (
+            b"Total due: 120.00",
+            "Text/Plain; charset=utf-8",
+            "text/plain",
+            {"type": "input_text", "text": "Total due: 120.00"},
+        ),
+        (
+            b'{"total": 120.00}',
+            "Application/JSON; charset=utf-8",
+            "application/json",
+            {"type": "input_text", "text": '{"total": 120.00}'},
+        ),
+        (PDF_BYTES, "APPLICATION/PDF", "application/pdf", PDF_FILE),
+        (
+            PDF_BYTES,
+            "  application/pdf ; charset=binary  ",
+            "application/pdf",
+            PDF_FILE,
+        ),
+        (
+            b"\x89PNG....",
+            "Image/PNG; foo=bar",
+            "image/png",
+            {"type": "input_image", "image_url": "data:image/png;base64,iVBORy4uLi4="},
+        ),
+    ],
+    ids=["text-case-and-charset", "json-case-and-charset", "pdf-case", "pdf-space", "png-params"],
+)
+async def test_explicit_media_type_ignores_case_space_and_parameters(
+    run, provider, source, media_type, stored, expected
+):
+    assert _content.load(source, media_type).media_type == stored
     await run(Invoice, configured(), source, media_type=media_type)
     assert document(provider) == expected
 

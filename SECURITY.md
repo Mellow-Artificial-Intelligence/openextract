@@ -19,6 +19,12 @@ open a public issue.
 
 We will acknowledge receipt within 48 hours and aim to provide a fix within 7 days for critical issues.
 
+## Dependency scanning
+
+The Dependency audit workflow checks `uv.lock` and `rust/Cargo.lock` for known
+advisories on pull requests, on pushes to `main`, and weekly. Python upgrades
+stay manual behind the `exclude-newer` embargo in `pyproject.toml`.
+
 ## URL inputs
 
 When `source` is an `http://` or `https://` URL, openextract downloads it with
@@ -36,6 +42,38 @@ another scheme, or loop are rejected.
 The initial URL is not checked for private or internal addresses. If URLs come
 from untrusted users, validate them yourself, or download the content with your
 own client and pass the bytes to `extract()`.
+
+## Release artifacts
+
+The next release signs build provenance for the Python wheel and source
+distribution and for each CLI archive after those files are built. Download
+the files, then verify them with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+# Python distributions from PyPI
+VERSION=X.Y.Z
+python -m pip download "openextract==${VERSION}" --no-deps --dest dist
+gh attestation verify "dist/openextract-${VERSION}-py3-none-any.whl" \
+  --repo Mellow-Artificial-Intelligence/openextract \
+  --signer-workflow Mellow-Artificial-Intelligence/openextract/.github/workflows/release.yml
+gh attestation verify "dist/openextract-${VERSION}.tar.gz" \
+  --repo Mellow-Artificial-Intelligence/openextract \
+  --signer-workflow Mellow-Artificial-Intelligence/openextract/.github/workflows/release.yml
+
+# CLI archive from the GitHub release
+TAG=vX.Y.Z
+ASSET="openextract-${TAG#v}-x86_64-unknown-linux-musl.tar.gz"
+curl -fsSLO "https://github.com/Mellow-Artificial-Intelligence/openextract/releases/download/${TAG}/${ASSET}"
+gh attestation verify "${ASSET}" \
+  --repo Mellow-Artificial-Intelligence/openextract \
+  --signer-workflow Mellow-Artificial-Intelligence/openextract/.github/workflows/release.yml
+```
+
+`--signer-workflow` requires the attestation to come from this repository's
+release workflow. CLI archives can also be checked against the release
+`SHA256SUMS` file, as described in [rust/README.md](rust/README.md). An
+attestation records where and how a file was built. Review the source and
+the release notes before trusting a download.
 
 ## Model requests
 

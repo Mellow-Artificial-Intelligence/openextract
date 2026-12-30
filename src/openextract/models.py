@@ -20,6 +20,7 @@ type API = Literal[
     "cohere",
     "bedrock",
     "mistral-ocr",
+    "together",
     "gemini-decisions",
     "openai-decisions",
     "openrouter-decisions",
@@ -83,10 +84,7 @@ _PROVIDERS: dict[str, _Provider] = {
     "openai-chat": _Provider("chat", *_OPENAI),
     "openai-decisions": _Provider("openai-decisions", *_OPENAI),
     "anthropic": _Provider(
-        "anthropic",
-        "https://api.anthropic.com/v1",
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_BASE_URL",
+        "anthropic", "https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"
     ),
     "google": _Provider("gemini", *_GOOGLE),
     "gemini-decisions": _Provider("gemini-decisions", *_GOOGLE),
@@ -102,6 +100,9 @@ _PROVIDERS: dict[str, _Provider] = {
         "chat", "https://api.cerebras.ai/v1", "CEREBRAS_API_KEY", "CEREBRAS_BASE_URL"
     ),
     "huggingface": _Provider("chat", "https://router.huggingface.co/v1", "HF_TOKEN", "HF_BASE_URL"),
+    "together": _Provider(
+        "together", "https://api.together.ai/v1", "TOGETHER_API_KEY", "TOGETHER_BASE_URL"
+    ),
     "cohere": _Provider("cohere", "https://api.cohere.com/v2", "CO_API_KEY", "COHERE_BASE_URL"),
     "bedrock": _Provider("bedrock", "", "AWS_BEARER_TOKEN_BEDROCK", "BEDROCK_BASE_URL"),
 }
@@ -172,9 +173,10 @@ def _resolve_api(model: Model, prefix: str, name: str, default: API) -> API:
         raise ValueError(f"Unsupported HTTP API: {api!r}.")
     if model.output_mode not in (None, "tool", "json_schema"):
         raise ValueError("output_mode must be 'tool' or 'json_schema'.")
-    if model.output_mode is not None and api not in ("chat", "anthropic"):
+    if model.output_mode is not None and api not in ("chat", "anthropic", "together"):
         raise ValueError(
-            "output_mode is only configurable for Chat Completions and Anthropic Messages."
+            "output_mode is only configurable for Chat Completions, Together, "
+            "and Anthropic Messages."
         )
     return api
 

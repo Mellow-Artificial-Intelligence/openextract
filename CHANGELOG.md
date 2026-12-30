@@ -12,6 +12,10 @@ timing when that is known.
 - Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
   for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
   are sent as `image_url`; PDFs still use `document_url`.
+- Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
+  uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
+  reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
+  locally. The key is read from `TOGETHER_API_KEY`.
 - The README documents which adapters encode which input formats. A test fails
   when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site
@@ -27,11 +31,25 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Pull requests that change the Rust crate, CLI packaging script, or release
+  workflow build a Linux musl CLI archive, check its contents and checksum,
+  and run the packaged binary. The check does not publish and needs no secrets.
+- A weekly Dependency audit workflow scans the locked Rust and Python graphs
+  for known security advisories. Dependabot also opens grouped weekly pull
+  requests for Cargo updates under `rust/`.
 - Python CI runs the offline test suite against the minimum `httpx` and
   `pydantic` versions declared in `pyproject.toml`, on Python 3.12 and 3.13.
   The job reads those floors from the package metadata.
 
 ### Changed
+- Together reuses the Chat Completions builder and readers. Installed size is
+  111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
+  and Bedrock document support can land without another emergency bump.
+  `package_bytes` includes METADATA, which embeds the README.
+- `extract_async` reads local files in a worker thread, so a slow disk read
+  does not block the event loop. Missing files and other read errors still
+  raise the same exceptions as `extract`. Cancelling the call while a file is
+  being read raises `CancelledError` without waiting for the read to finish.
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
 - The release workflow now requires the `CARGO_REGISTRY_TOKEN` repository
@@ -39,18 +57,38 @@ timing when that is known.
   crates.io credential fails the run without publishing.
 
 ### Fixed
+- Explicit `media_type` values are classified by the lowercase type and subtype.
+  Case, surrounding space, and parameters such as `charset` no longer make a
+  supported type look unsupported. The Python library and the Rust crate apply
+  the same rule.
 - Gemini prompt blocks and early generation stops now report `blockReason` or
   `finishReason`, plus any blocked safety categories, in both the Python library
   and the Rust crate. These failures still fail immediately without a validation
   retry. Error messages omit candidate text, finish messages, and other document
   content.
+- HEIC, HEIF, AVIF, and M4A files are classified from their ISO-BMFF `ftyp`
+  brands in both the Python library and the Rust crate. Those files share the
+  MP4 container, so leading-byte detection previously labeled them `video/mp4`.
+  Other `ftyp` files stay `video/mp4`.
+
+### Fixed
+- The Rust CLI writes `--output` through a temporary file and rename, so a
+  failed write no longer truncates an existing result file. `--output` is
+  rejected when it refers to the input document or schema file, including
+  equivalent paths, symlinks, and hard links.
 
 ### Security
+- After the release build jobs finish, separate jobs sign GitHub artifact
+  attestations for the Python wheel and source distribution and for each CLI
+  archive. Users can verify a downloaded file with `gh attestation verify`.
 - Python source-URL downloads must finish within 30 seconds. HTTPX's 30 second
   timeout still applies to each connect, read, write, and pool wait, and a
   separate deadline now covers the whole download, including redirects. A
   server that sends data slowly can no longer keep the download open
   indefinitely. The error is `ExtractionError` and does not include the URL.
+- Locked `serde`, `serde_core`, and `serde_derive` move from yanked 1.0.229 to
+  1.0.230. The yank is not a RustSec advisory. Manifest constraints are
+  unchanged.
 - Python source-URL downloads match the Rust port. The body is streamed and
   capped at 50 MiB, including when `Content-Length` is missing or smaller than
   the body. A declared length above the cap is rejected before the body is

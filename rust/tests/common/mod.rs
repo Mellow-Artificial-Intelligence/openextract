@@ -45,6 +45,12 @@ pub fn output(api: &str, value: Option<Value>) -> Value {
         "chat-json" => json!({
             "choices": [{"finish_reason": "stop", "message": {"content": text}}]
         }),
+        "together" => json!({
+            "choices": [{"finish_reason": "eos", "message": {"content": text}}]
+        }),
+        "together-tool" => json!({
+            "choices": [{"finish_reason": "tool_calls", "message": {"tool_calls": [call]}}]
+        }),
         "anthropic" => json!({
             "stop_reason": "tool_use",
             "content": [{"type": "tool_use", "name": "extract", "input": val}],
