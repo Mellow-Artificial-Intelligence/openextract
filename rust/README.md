@@ -78,6 +78,8 @@ provenance attestations were added will fail this check.
 
 Stdout always emits **valid JSON only**; diagnostics and `Next step:` hints go to stderr.
 
+`-o` / `--output FILE` writes that JSON to a file instead of stdout. The CLI writes a temporary file in the same directory and renames it into place, so a failed write leaves any existing output file unchanged. Existing file permissions are kept. `--output` is rejected when it refers to the input document or a `--schema` / `@path` schema file, including equivalent paths, symlinks, and hard links.
+
 Exit codes:
 - `0`: Success
 - `2`: Invalid CLI usage, config, schema, or unsupported media type

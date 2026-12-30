@@ -66,6 +66,12 @@ timing when that is known.
   MP4 container, so leading-byte detection previously labeled them `video/mp4`.
   Other `ftyp` files stay `video/mp4`.
 
+### Fixed
+- The Rust CLI writes `--output` through a temporary file and rename, so a
+  failed write no longer truncates an existing result file. `--output` is
+  rejected when it refers to the input document or schema file, including
+  equivalent paths, symlinks, and hard links.
+
 ### Security
 - After the release build jobs finish, separate jobs sign GitHub artifact
   attestations for the Python wheel and source distribution and for each CLI
