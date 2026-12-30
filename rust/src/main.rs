@@ -64,6 +64,7 @@ struct Cli {
     instructions: Option<String>,
 
     /// Override media type detection (e.g. application/pdf, audio/mpeg, text/markdown).
+    /// Type and subtype matching ignores case, surrounding space, and parameters such as charset.
     #[arg(long)]
     media_type: Option<String>,
 
