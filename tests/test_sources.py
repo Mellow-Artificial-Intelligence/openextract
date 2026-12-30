@@ -19,6 +19,15 @@ PDF_FILE = {
 }
 
 
+def ftyp(
+    major: bytes, compatible: bytes = b"", *, size: int | None = None, extra: bytes = b""
+) -> bytes:
+    """A minimal ISO-BMFF file that starts with an ``ftyp`` box."""
+    body = b"ftyp" + major + b"\x00\x00\x00\x00" + compatible
+    declared = 4 + len(body) if size is None else size
+    return declared.to_bytes(4, "big") + body + extra
+
+
 def document(provider):
     """The source as the Responses API received it."""
     return provider.bodies[-1]["input"][0]["content"][-1]
@@ -210,6 +219,25 @@ async def test_bytes_are_typed_by_their_leading_bytes(run, provider):
         (b"RIFF\x00\x00\x00\x00WAVEfmt ", "audio/wav"),
         (b"RIFF\x00\x00\x00\x00AVI LIST", None),
         (b"\x00\x00\x00\x18ftypmp42", "video/mp4"),
+        (b"\x00\x00\x00\x08ftyp", "video/mp4"),
+        (ftyp(b"mp42"), "video/mp4"),
+        (ftyp(b"qt  "), "video/mp4"),
+        (ftyp(b"isom", b"iso2mp41"), "video/mp4"),
+        (ftyp(b"heic", b"mif1heic"), "image/heic"),
+        (ftyp(b"heix"), "image/heic"),
+        (ftyp(b"mif1", b"heicmiaf"), "image/heic"),
+        (ftyp(b"mif1", b"miaf"), "image/heif"),
+        (ftyp(b"msf1"), "image/heif"),
+        (ftyp(b"avif", b"mif1miaf"), "image/avif"),
+        (ftyp(b"avis"), "image/avif"),
+        (ftyp(b"mif1", b"avifmiaf"), "image/avif"),
+        (ftyp(b"M4A ", b"mp42isom"), "audio/mp4"),
+        (ftyp(b"M4B "), "audio/mp4"),
+        (ftyp(b"mp42", b"isomM4A "), "audio/mp4"),
+        (ftyp(b"mp42", extra=b"heic"), "video/mp4"),
+        (ftyp(b"mp42", size=0, compatible=b"M4A "), "audio/mp4"),
+        (ftyp(b"heic", size=12), "image/heic"),
+        (ftyp(b"mp42", compatible=b"iso"), "video/mp4"),
         (b"plain text, caf\xc3\xa9", "text/plain"),
         (b"\xff\xfe\x00\x01", None),
     ],
