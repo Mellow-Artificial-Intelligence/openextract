@@ -27,6 +27,13 @@ timing when that is known.
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
 
+### Fixed
+- Gemini prompt blocks and early generation stops now report `blockReason` or
+  `finishReason`, plus any blocked safety categories, in both the Python library
+  and the Rust crate. These failures still fail immediately without a validation
+  retry. Error messages omit candidate text, finish messages, and other document
+  content.
+
 ### Security
 - Python source-URL downloads match the Rust port. The body is streamed and
   capped at 50 MiB, including when `Content-Length` is missing or smaller than
