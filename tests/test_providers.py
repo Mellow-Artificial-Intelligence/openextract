@@ -166,6 +166,16 @@ async def test_request_contract(run, provider, api, instructions):
             "application/pdf",
             {"document": {"format": "pdf", "name": "document", "source": {"bytes": PNG}}},
         ),
+        (
+            "bedrock",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            {"document": {"format": "docx", "name": "document", "source": {"bytes": PNG}}},
+        ),
+        (
+            "bedrock",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            {"document": {"format": "xlsx", "name": "document", "source": {"bytes": PNG}}},
+        ),
     ],
 )
 def test_media_encoding(provider, api, media_type, expected):

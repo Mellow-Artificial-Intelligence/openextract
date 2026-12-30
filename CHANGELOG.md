@@ -9,6 +9,8 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- Bedrock Converse sends DOC, DOCX, XLS, and XLSX as document blocks, matching
+  the formats the API accepts. PPT, PPTX, and OpenDocument stay unsupported.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io

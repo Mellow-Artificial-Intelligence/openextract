@@ -225,6 +225,18 @@ async fn test_media_encoding_across_general_adapters() {
             "application/pdf",
             json!({"document": {"format": "pdf", "name": "document", "source": {"bytes": PNG_B64}}}),
         ),
+        (
+            Api::Bedrock,
+            "bedrock",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            json!({"document": {"format": "docx", "name": "document", "source": {"bytes": PNG_B64}}}),
+        ),
+        (
+            Api::Bedrock,
+            "bedrock",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            json!({"document": {"format": "xlsx", "name": "document", "source": {"bytes": PNG_B64}}}),
+        ),
     ];
 
     for (api, reply_api, media, expected) in cases {
@@ -641,6 +653,114 @@ async fn test_gemini_office_documents_and_spreadsheet_metadata() {
     .await
     .unwrap_err();
     assert!(err.to_string().contains("gemini adapter does not support"));
+}
+
+#[tokio::test]
+async fn test_bedrock_office_documents() {
+    let data = b"\x00\xffmock";
+    let encoded = "AP9tb2Nr";
+    let documents = [
+        (
+            "invoice.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "docx",
+        ),
+        ("invoice.doc", "application/msword", "doc"),
+        (
+            "invoice.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "xlsx",
+        ),
+        ("invoice.xls", "application/vnd.ms-excel", "xls"),
+        ("invoice.pdf", "application/pdf", "pdf"),
+    ];
+
+    let dir = tempdir().unwrap();
+    for (filename, media_type, format) in documents {
+        let expected = json!({
+            "document": {"format": format, "name": "document", "source": {"bytes": encoded}}
+        });
+
+        let path_server = MockServer::start().await;
+        mount_json(&path_server, 200, output("bedrock", None)).await;
+        let path = dir.path().join(filename);
+        std::fs::write(&path, data).unwrap();
+        let res: Invoice = extract(
+            configured(&path_server, "bedrock:test"),
+            path.as_path(),
+            Some("Use final total."),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res.total, 42.0);
+        let bodies = recorded_bodies(&path_server).await;
+        assert_eq!(document_part(&bodies[0], Api::Bedrock), &expected);
+        assert!(bodies[0]["messages"][0]["content"][0]["text"].is_string());
+        assert_eq!(bodies[0]["system"], json!([{"text": "Use final total."}]));
+
+        let bytes_server = MockServer::start().await;
+        mount_json(&bytes_server, 200, output("bedrock", None)).await;
+        let _: Invoice = extract_with_options(
+            configured(&bytes_server, "bedrock:test"),
+            data.as_slice(),
+            ExtractOptions::new().with_media_type(media_type),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            document_part(&recorded_bodies(&bytes_server).await[0], Api::Bedrock),
+            &expected
+        );
+    }
+
+    let source_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/download"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_bytes(data.as_slice())
+                .insert_header(
+                    "content-type",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ),
+        )
+        .mount(&source_server)
+        .await;
+    let model_server = MockServer::start().await;
+    mount_json(&model_server, 200, output("bedrock", None)).await;
+    let url = format!("{}/download", source_server.uri());
+    let _: Invoice = extract(
+        configured(&model_server, "bedrock:test"),
+        url.as_str(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        document_part(&recorded_bodies(&model_server).await[0], Api::Bedrock),
+        &json!({"document": {"format": "xlsx", "name": "document", "source": {"bytes": encoded}}})
+    );
+
+    let reject_server = MockServer::start().await;
+    for media_type in [
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.oasis.opendocument.text",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "application/vnd.oasis.opendocument.presentation",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+        "application/rtf",
+    ] {
+        let err = extract_with_options::<Invoice>(
+            configured(&reject_server, "bedrock:test"),
+            data.as_slice(),
+            ExtractOptions::new().with_media_type(media_type),
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("bedrock adapter does not support"));
+    }
+    assert!(reject_server.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]
