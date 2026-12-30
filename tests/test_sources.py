@@ -117,6 +117,45 @@ async def test_explicit_media_type_wins(run, provider, source, media_type, expec
     assert document(provider) == expected
 
 
+@pytest.mark.parametrize(
+    "source,media_type,stored,expected",
+    [
+        (
+            b"Total due: 120.00",
+            "Text/Plain; charset=utf-8",
+            "text/plain",
+            {"type": "input_text", "text": "Total due: 120.00"},
+        ),
+        (
+            b'{"total": 120.00}',
+            "Application/JSON; charset=utf-8",
+            "application/json",
+            {"type": "input_text", "text": '{"total": 120.00}'},
+        ),
+        (PDF_BYTES, "APPLICATION/PDF", "application/pdf", PDF_FILE),
+        (
+            PDF_BYTES,
+            "  application/pdf ; charset=binary  ",
+            "application/pdf",
+            PDF_FILE,
+        ),
+        (
+            b"\x89PNG....",
+            "Image/PNG; foo=bar",
+            "image/png",
+            {"type": "input_image", "image_url": "data:image/png;base64,iVBORy4uLi4="},
+        ),
+    ],
+    ids=["text-case-and-charset", "json-case-and-charset", "pdf-case", "pdf-space", "png-params"],
+)
+async def test_explicit_media_type_ignores_case_space_and_parameters(
+    run, provider, source, media_type, stored, expected
+):
+    assert _content.load(source, media_type).media_type == stored
+    await run(Invoice, configured(), source, media_type=media_type)
+    assert document(provider) == expected
+
+
 async def test_url_is_typed_by_content_type_and_fetched_without_credentials(run, provider):
     def page(request):
         assert "authorization" not in request.headers

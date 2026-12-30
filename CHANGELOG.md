@@ -8,6 +8,12 @@ timing when that is known.
 
 ## [Unreleased]
 
+### Fixed
+- Explicit `media_type` values are classified by the lowercase type and subtype.
+  Case, surrounding space, and parameters such as `charset` no longer make a
+  supported type look unsupported. The Python library and the Rust crate apply
+  the same rule.
+
 ### Added
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
