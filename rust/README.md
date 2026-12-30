@@ -2,7 +2,7 @@
 
 A Rust port and standalone CLI of [openextract](https://github.com/Mellow-Artificial-Intelligence/openextract). It extracts validated structured JSON from documents, images, audio, video, URLs, and text using LLMs.
 
-Every provider is called over plain HTTP (using `rustls`, with zero provider SDKs or OpenSSL system dependencies) with full 1:1 parity across all 12 provider APIs, bounded retries, local JSON Schema validation, and credential redaction.
+Every provider is called over plain HTTP (using `rustls`, with zero provider SDKs or OpenSSL system dependencies) with full 1:1 parity across all 13 provider APIs, bounded retries, local JSON Schema validation, and credential redaction.
 
 Source URLs are fetched by a separate client that does not send model credentials. It follows at most three redirects, and only to the same host and port (an `http` to `https` upgrade on the default ports is allowed). Downloads are capped at 50 MiB: `Content-Length` is checked before the body is read, and the body is streamed so a missing or short header cannot bypass the cap.
 
@@ -64,8 +64,15 @@ BASE="https://github.com/Mellow-Artificial-Intelligence/openextract/releases/dow
 curl -fsSLO "${BASE}/SHA256SUMS"
 curl -fsSLO "${BASE}/${ASSET}"
 sha256sum --ignore-missing -c SHA256SUMS
+gh attestation verify "${ASSET}" \
+  --repo Mellow-Artificial-Intelligence/openextract \
+  --signer-workflow Mellow-Artificial-Intelligence/openextract/.github/workflows/release.yml
 tar -xzf "${ASSET}"
 ```
+
+`gh attestation verify` checks the signed build provenance for that archive.
+It needs the [GitHub CLI](https://cli.github.com/). Releases published before
+provenance attestations were added will fail this check.
 
 ## CLI Usage (for AI Agents & Shell Workflows)
 
