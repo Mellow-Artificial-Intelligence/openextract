@@ -2,7 +2,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use openextract::content::{DOCUMENT_EXTENSIONS, load, sniff};
+use openextract::content::{Content, DOCUMENT_EXTENSIONS, load, sniff};
 use openextract::{Error, ExtractOptions, Source, extract, extract_with_options};
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -41,7 +41,7 @@ async fn test_strings_are_text_and_never_read_local_files() {
         "%PDF is literal text here",
         r#"{"total": 120.00}"#,
         long_text.as_str(),
-        "",
+        "  Total due: 120.00  ",
         "Cargo.toml", // exists on disk in rust/ — must still be treated as literal text!
     ];
 
@@ -59,6 +59,118 @@ async fn test_strings_are_text_and_never_read_local_files() {
 
     let content = load(Source::from("Total due: 120.00"), None).await.unwrap();
     assert_eq!(content.media_type, "text/plain");
+}
+
+#[test]
+fn test_empty_content_depends_on_bytes_and_text_whitespace() {
+    let cases: &[(&[u8], &str, bool)] = &[
+        (b"", "text/plain", true),
+        (b"  \n\t", "text/plain", true),
+        ("\u{00a0}".as_bytes(), "text/plain", true),
+        (b"Total due: 120.00", "text/plain", false),
+        (b"{}", "application/json", false),
+        (b"  \n", "application/json", true),
+        (b"", "application/pdf", true),
+        (b"  \n", "application/pdf", false),
+        (b"%PDF-1.7 fake", "application/pdf", false),
+        (b"", "image/png", true),
+        (b"\x89PNG....", "image/png", false),
+    ];
+    for (data, media_type, empty) in cases {
+        let content = Content::new(data.to_vec(), *media_type);
+        assert_eq!(content.is_empty(), *empty, "{media_type} {data:?}");
+    }
+}
+
+#[tokio::test]
+async fn test_empty_sources_are_rejected_before_a_model_request() {
+    let server = MockServer::start().await;
+    mount_json(&server, 200, output("responses", None)).await;
+    let model = configured(&server, "openai:test");
+
+    let cases: Vec<(Source, Option<&str>)> = vec![
+        (Source::from(""), None),
+        (Source::from("  \n\t"), None),
+        (Source::from(b"".as_slice()), None),
+        (Source::from(b" \n".as_slice()), None),
+        (Source::from(b"".as_slice()), Some("application/pdf")),
+        (Source::from(b"".as_slice()), Some("image/png")),
+    ];
+    for (source, media_type) in cases {
+        let mut options = ExtractOptions::new();
+        if let Some(media_type) = media_type {
+            options = options.with_media_type(media_type);
+        }
+        let err = extract_with_options::<Invoice>(model.clone(), source, options)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::InvalidConfig(_)));
+        let message = err.to_string();
+        assert!(message.contains("The source is empty"), "{message}");
+        assert!(message.contains("Next step:"), "{message}");
+        assert_eq!(err.exit_code(), 2);
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    let dir = tempdir().unwrap();
+    let empty_pdf = dir.path().join("empty.pdf");
+    std::fs::write(&empty_pdf, b"").unwrap();
+    let blank_text = dir.path().join("blank.txt");
+    std::fs::write(&blank_text, b"  \n").unwrap();
+    let whitespace_pdf = dir.path().join("spaces.pdf");
+    std::fs::write(&whitespace_pdf, b"  \n").unwrap();
+
+    for path in [&empty_pdf, &blank_text] {
+        let err = extract::<Invoice>(model.clone(), path.as_path(), None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, Error::InvalidConfig(_)));
+        assert!(err.to_string().contains("The source is empty"));
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    let _: Invoice = extract(model, whitespace_pdf.as_path(), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        last_document(&recorded_bodies(&server).await)["type"],
+        "input_file"
+    );
+}
+
+#[tokio::test]
+async fn test_empty_url_bodies_are_rejected_without_a_model_request() {
+    let source_server = MockServer::start().await;
+    let model_server = MockServer::start().await;
+    mount_json(&model_server, 200, output("responses", None)).await;
+
+    let cases = [
+        ("/empty.txt", "text/plain", b"".as_slice()),
+        ("/blank.txt", "text/plain", b" \n".as_slice()),
+        ("/empty.pdf", "application/pdf", b"".as_slice()),
+    ];
+    for (route, content_type, body) in cases {
+        Mock::given(method("GET"))
+            .and(path(route))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-type", content_type)
+                    .set_body_bytes(body),
+            )
+            .mount(&source_server)
+            .await;
+        let err = extract::<Invoice>(
+            configured(&model_server, "openai:test"),
+            format!("{}{route}", source_server.uri()),
+            None,
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::InvalidConfig(_)));
+        assert!(err.to_string().contains("The source is empty"));
+    }
+    assert!(model_server.received_requests().await.unwrap().is_empty());
+    assert_eq!(source_server.received_requests().await.unwrap().len(), 3);
 }
 
 #[tokio::test]
@@ -89,6 +201,11 @@ async fn test_path_reading_missing_file_and_office_extensions() {
         let content = load(Source::Path(p), None).await.unwrap();
         assert_eq!(content.media_type, *media);
     }
+
+    let clip = dir.path().join("clip.3gp");
+    std::fs::write(&clip, b"\x00\x00\x00\x18ftyp3gp4").unwrap();
+    let content = load(Source::Path(clip), None).await.unwrap();
+    assert_eq!(content.media_type, "video/3gpp");
 }
 
 fn ftyp(major: &[u8], compatible: &[u8], size: Option<u32>, extra: &[u8]) -> Vec<u8> {
@@ -156,7 +273,9 @@ fn test_sniff_media_types() {
         (&size_short, Some("image/heic")),
         (&leftover, Some("video/mp4")),
         ("plain text, café".as_bytes(), Some("text/plain")),
-        (b"\xff\xfe\x00\x01", None),
+        (b"\xff\xfeC\x00a\x00f\x00\xe9\x00", Some("text/plain")),
+        (b"\x00\x00\xfe\xff\x00\x00\x00A", Some("text/plain")),
+        (b"\x80\x81\x82\xff", None),
     ];
     for (bytes, expected) in cases {
         assert_eq!(sniff(bytes), *expected);
@@ -170,7 +289,7 @@ async fn test_bytes_uninferable_and_explicit_media_type_override() {
 
     let err = extract::<Invoice>(
         configured(&server, "openai:test"),
-        b"\xff\xfe\x00\x01".as_slice(),
+        b"\x80\x81\x82\xff".as_slice(),
         None,
     )
     .await
@@ -393,7 +512,7 @@ async fn test_url_same_host_redirect_chain_is_capped() {
         .mount(&server)
         .await;
     let content = load(Source::Url(format!("{base}/s0")), None).await.unwrap();
-    assert_eq!(content.text(), "Total due: 120.00");
+    assert_eq!(content.text().unwrap(), "Total due: 120.00");
 
     // A fourth redirect is rejected and the final target is not requested.
     for (from, to) in [
@@ -511,4 +630,139 @@ async fn test_url_content_length_over_the_download_limit_is_rejected_immediately
     assert!(msg.contains("50 MiB download limit"), "{msg}");
     assert!(msg.contains("Next step:"));
     assert!(matches!(err, Error::Extraction { .. }));
+}
+
+#[tokio::test]
+async fn test_text_honors_boms_declared_charset_and_rejects_undecodable_bytes() {
+    let utf8 = load(Source::Bytes(b"Caf\xc3\xa9".to_vec()), Some("text/plain"))
+        .await
+        .unwrap();
+    assert_eq!(utf8.text().unwrap(), "Café");
+
+    let bom = load(
+        Source::Bytes(b"\xef\xbb\xbfHello".to_vec()),
+        Some("text/plain"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(bom.text().unwrap(), "Hello");
+
+    let utf16 = load(Source::Bytes("Café".encode_utf16_bom()), Some("text/plain"))
+        .await
+        .unwrap();
+    assert_eq!(utf16.media_type, "text/plain");
+    assert_eq!(utf16.text().unwrap(), "Café");
+
+    let latin1 = load(
+        Source::Bytes("Café".as_bytes_latin1()),
+        Some("text/plain; charset=iso-8859-1"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(latin1.media_type, "text/plain");
+    assert_eq!(latin1.charset.as_deref(), Some("iso-8859-1"));
+    assert_eq!(latin1.text().unwrap(), "Café");
+
+    let err = load(
+        Source::Bytes(b"hello\xffworld".to_vec()),
+        Some("text/plain"),
+    )
+    .await
+    .unwrap()
+    .text()
+    .unwrap_err();
+    assert!(matches!(err, Error::InvalidConfig(_)));
+    assert!(err.to_string().contains("Could not decode"));
+    assert!(err.to_string().contains("Next step:"));
+
+    let unknown = load(
+        Source::Bytes(b"hello".to_vec()),
+        Some("text/plain; charset=not-a-charset"),
+    )
+    .await
+    .unwrap()
+    .text()
+    .unwrap_err();
+    assert!(unknown.to_string().contains("Unknown text charset"));
+}
+
+trait EncodeUtf16Bom {
+    fn encode_utf16_bom(&self) -> Vec<u8>;
+    fn as_bytes_latin1(&self) -> Vec<u8>;
+}
+
+impl EncodeUtf16Bom for str {
+    fn encode_utf16_bom(&self) -> Vec<u8> {
+        let mut bytes = vec![0xFF, 0xFE];
+        for unit in self.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        bytes
+    }
+
+    fn as_bytes_latin1(&self) -> Vec<u8> {
+        self.chars().map(|ch| ch as u8).collect()
+    }
+}
+
+#[tokio::test]
+async fn test_url_charset_and_utf16_bom_are_decoded() {
+    let server = MockServer::start().await;
+
+    Mock::given(method("GET"))
+        .and(path("/latin1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/plain; charset=\"iso-8859-1\"")
+                .set_body_bytes("Café".as_bytes_latin1()),
+        )
+        .mount(&server)
+        .await;
+    let latin1 = load(Source::Url(format!("{}/latin1", server.uri())), None)
+        .await
+        .unwrap();
+    assert_eq!(latin1.text().unwrap(), "Café");
+
+    Mock::given(method("GET"))
+        .and(path("/utf16"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "application/octet-stream")
+                .set_body_bytes("Total due: 120.00".encode_utf16_bom()),
+        )
+        .mount(&server)
+        .await;
+    let utf16 = load(Source::Url(format!("{}/utf16", server.uri())), None)
+        .await
+        .unwrap();
+    assert_eq!(utf16.media_type, "text/plain");
+    assert_eq!(utf16.text().unwrap(), "Total due: 120.00");
+}
+
+#[tokio::test]
+async fn test_extract_sends_decoded_legacy_url_text() {
+    let source_server = MockServer::start().await;
+    let model_server = MockServer::start().await;
+    mount_json(&model_server, 200, output("responses", None)).await;
+    Mock::given(method("GET"))
+        .and(path("/invoice.txt"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/plain; charset=iso-8859-1")
+                .set_body_bytes("Total due: 120.00".as_bytes_latin1()),
+        )
+        .mount(&source_server)
+        .await;
+
+    let _: Invoice = extract(
+        configured(&model_server, "openai:test"),
+        format!("{}/invoice.txt", source_server.uri()),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        last_document(&recorded_bodies(&model_server).await),
+        &json!({"type": "input_text", "text": "Total due: 120.00"})
+    );
 }

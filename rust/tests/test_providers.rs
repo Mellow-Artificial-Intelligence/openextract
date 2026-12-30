@@ -4,7 +4,8 @@ use std::collections::HashMap;
 
 use openextract::schemas::{anthropic_json, openai_strict, schema_for_type};
 use openextract::{
-    Api, Error, ExtractOptions, Model, OutputMode, extract, extract_value, extract_with_options,
+    Api, Content, Error, ExtractOptions, Model, OutputMode, extract, extract_value,
+    extract_with_options,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -249,6 +250,12 @@ async fn test_media_encoding_across_general_adapters() {
             "application/pdf",
             json!({"document": {"format": "pdf", "name": "document", "source": {"bytes": PNG_B64}}}),
         ),
+        (
+            Api::Bedrock,
+            "bedrock",
+            "video/mp4",
+            json!({"video": {"format": "mp4", "source": {"bytes": PNG_B64}}}),
+        ),
     ];
 
     for (api, reply_api, media, expected) in cases {
@@ -280,6 +287,92 @@ async fn test_media_encoding_across_general_adapters() {
     let bodies = recorded_bodies(&server).await;
     assert_eq!(bodies[0]["model"], "llama3:latest");
     assert_eq!(bodies[0]["messages"][0]["images"], json!([PNG_B64]));
+}
+
+#[tokio::test]
+async fn test_bedrock_encodes_supported_inline_video() {
+    let cases = [
+        ("video/mp4", "mp4"),
+        ("video/x-m4v", "mp4"),
+        ("video/quicktime", "mov"),
+        ("video/x-matroska", "mkv"),
+        ("video/mkv", "mkv"),
+        ("video/webm", "webm"),
+        ("video/3gpp", "three_gp"),
+        ("video/x-flv", "flv"),
+        ("video/flv", "flv"),
+        ("video/mpeg", "mpeg"),
+        ("video/mpg", "mpg"),
+        ("video/x-ms-wmv", "wmv"),
+    ];
+    for (media, format) in cases {
+        let server = MockServer::start().await;
+        mount_json(&server, 200, output("bedrock", None)).await;
+        let _: Invoice = extract_with_options(
+            custom(&server, Api::Bedrock),
+            b"\x89PNG".as_slice(),
+            ExtractOptions::new().with_media_type(media),
+        )
+        .await
+        .unwrap();
+        let bodies = recorded_bodies(&server).await;
+        assert_eq!(
+            document_part(&bodies[0], Api::Bedrock),
+            &json!({"video": {"format": format, "source": {"bytes": PNG_B64}}}),
+            "media {media}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_bedrock_rejects_unsupported_or_oversized_video() {
+    let server = MockServer::start().await;
+    let oversized = vec![b'x'; 19_660_798];
+    let cases: [(&[u8], &str, &str); 3] = [
+        (
+            b"file",
+            "video/x-msvideo",
+            "does not support video/x-msvideo video",
+        ),
+        (b"", "video/mp4", "The source is empty"),
+        (
+            &oversized,
+            "video/webm",
+            "smaller than 25 MB after base64 encoding",
+        ),
+    ];
+    for (data, media, needle) in cases {
+        let err = extract_with_options::<Invoice>(
+            custom(&server, Api::Bedrock),
+            data,
+            ExtractOptions::new().with_media_type(media),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::InvalidConfig(_)));
+        assert!(err.to_string().contains(needle), "{err}");
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_bedrock_accepts_inline_video_just_under_the_encoded_limit() {
+    let server = MockServer::start().await;
+    mount_json(&server, 200, output("bedrock", None)).await;
+    let _: Invoice = extract_with_options(
+        custom(&server, Api::Bedrock),
+        vec![b'x'; 19_660_797],
+        ExtractOptions::new().with_media_type("video/mp4"),
+    )
+    .await
+    .unwrap();
+    let bodies = recorded_bodies(&server).await;
+    let video = &document_part(&bodies[0], Api::Bedrock)["video"];
+    assert_eq!(video["format"], "mp4");
+    assert_eq!(
+        video["source"]["bytes"].as_str().unwrap().len(),
+        25 * 1024 * 1024 - 4
+    );
 }
 
 #[tokio::test]
@@ -725,15 +818,64 @@ async fn test_mistral_ocr_contract_and_limits() {
             .contains("Correct these output validation errors")
     );
 
-    // Only PDF accepted
-    let err = extract_with_options::<Invoice>(
-        configured(&server, "mistral:mistral-ocr-latest").with_api(Api::MistralOcr),
-        b"text".as_slice(),
-        ExtractOptions::new().with_media_type("text/plain"),
-    )
-    .await
-    .unwrap_err();
-    assert!(err.to_string().contains("only PDF"));
+    for media_type in ["text/plain", "image/svg+xml", "audio/wav"] {
+        let err = extract_with_options::<Invoice>(
+            configured(&server, "mistral:mistral-ocr-latest").with_api(Api::MistralOcr),
+            b"data".as_slice(),
+            ExtractOptions::new().with_media_type(media_type),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            err.to_string().contains("does not support"),
+            "{media_type}: {err}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_mistral_ocr_accepts_supported_image_formats() {
+    let images: &[(&str, &[u8])] = &[
+        ("image/jpeg", b"\xff\xd8\xffjpeg"),
+        ("image/png", b"\x89PNGpng"),
+        ("image/avif", b"avif-fixture"),
+        ("image/tiff", b"II*\x00tiff"),
+        ("image/gif", b"GIF89a"),
+        ("image/heif", b"heif-fixture"),
+        ("image/heic", b"heic-fixture"),
+        ("image/bmp", b"BMfixture"),
+        ("image/webp", b"RIFF\x00\x00\x00\x00WEBP"),
+    ];
+
+    for (media_type, data) in images {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/ocr"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(output("mistral-ocr", Some(json!({"total": 42.50})))),
+            )
+            .mount(&server)
+            .await;
+
+        let invoice = extract_with_options::<Invoice>(
+            configured(&server, "mistral:mistral-ocr-latest").with_api(Api::MistralOcr),
+            *data,
+            ExtractOptions::new().with_media_type(media_type),
+        )
+        .await
+        .unwrap();
+        assert_eq!(invoice.total, 42.50, "{media_type}");
+
+        let bodies = recorded_bodies(&server).await;
+        assert_eq!(bodies.len(), 1, "{media_type}");
+        let content = Content::new(data.to_vec(), *media_type);
+        assert_eq!(
+            bodies[0]["document"],
+            json!({"type": "image_url", "image_url": content.data_uri()}),
+            "{media_type}"
+        );
+    }
 }
 
 #[tokio::test]

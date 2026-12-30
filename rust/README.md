@@ -6,6 +6,10 @@ Every provider is called over plain HTTP (using `rustls`, with zero provider SDK
 
 Source URLs are fetched by a separate client that does not send model credentials. It follows at most three redirects, and only to the same host and port (an `http` to `https` upgrade on the default ports is allowed). Downloads are capped at 50 MiB: `Content-Length` is checked before the body is read, and the body is streamed so a missing or short header cannot bypass the cap.
 
+Text is decoded from a byte order mark when one is present, then from a charset on `media_type` or the URL `Content-Type`, then as UTF-8. Undecodable text is an error rather than a string with replacement characters. Legacy encodings can be named with `media_type`, for example `text/plain; charset=windows-1252`.
+
+Empty sources are rejected before any model request. A source is empty when it has no bytes, or when text is only whitespace. The CLI reports that as exit code `2`.
+
 The crate version in `Cargo.toml` tracks the Python package version in `pyproject.toml`. CI compares them and fails when they differ. The minimum supported Rust version is 1.88 (`let` chains; 1.85 does not compile this crate or its `wiremock` dev-dependency). `rust-toolchain.toml` pins the toolchain used for formatting and Clippy.
 
 ## Install
@@ -76,7 +80,7 @@ provenance attestations were added will fail this check.
 
 ## CLI Usage (for AI Agents & Shell Workflows)
 
-Stdout always emits **valid JSON only**; diagnostics and `Next step:` hints go to stderr.
+Stdout always emits **valid JSON only**, except `--help`, `--version`, and `--completions`; diagnostics and `Next step:` hints go to stderr.
 
 `-o` / `--output FILE` writes that JSON to a file instead of stdout. The CLI writes a temporary file in the same directory and renames it into place, so a failed write leaves any existing output file unchanged. Existing file permissions are kept. `--output` is rejected when it refers to the input document or a `--schema` / `@path` schema file, including equivalent paths, symlinks, and hard links.
 
@@ -94,6 +98,29 @@ openextract --list-providers
 ```
 
 Returns a JSON array showing every built-in provider prefix, HTTP API, supported input formats, and whether its API key environment variable is currently set (without printing any secrets).
+
+### Shell completions
+
+`--completions SHELL` writes a completion script generated from the current CLI definition, so flags stay in sync with `--help`. Supported shells: `bash`, `zsh`, `fish`, `powershell`. `elvish` is also accepted. Redirect stdout into the location your shell loads:
+
+```bash
+# bash
+openextract --completions bash > ~/.local/share/bash-completion/completions/openextract
+
+# zsh (directory must be on $fpath)
+mkdir -p ~/.zfunc
+openextract --completions zsh > ~/.zfunc/_openextract
+
+# fish
+mkdir -p ~/.config/fish/completions
+openextract --completions fish > ~/.config/fish/completions/openextract.fish
+
+# PowerShell (current session)
+openextract --completions powershell | Out-String | Invoke-Expression
+# Or append the script to $PROFILE to load it in every session.
+```
+
+Regenerate the script after upgrading `openextract`. `--completions` does not need a model, schema, or API key.
 
 ### Quick extraction with `--field` shorthand
 
@@ -167,6 +194,12 @@ openextract -m mistral:mistral-ocr-latest \
   --settings '{"pages":[0,1]}' \
   -f vendor:string -f total:number \
   scanned-invoice.pdf
+
+# Mistral OCR also accepts JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP
+openextract -m mistral:mistral-ocr-latest \
+  --api mistral-ocr \
+  -f vendor:string -f total:number \
+  receipt.png
 ```
 
 ## Rust Library Usage
@@ -229,4 +262,12 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo package --locked
+```
+
+CI measures line coverage with `cargo llvm-cov` on the pinned toolchain in `rust-toolchain.toml` and fails below 85%:
+
+```bash
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked --version 0.9.4
+cargo llvm-cov --locked --fail-under-lines 85
 ```

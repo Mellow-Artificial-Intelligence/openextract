@@ -41,9 +41,9 @@ def document(provider):
         "%PDF is literal text here",
         '{"total": 120.00}',
         "x" * 10000,
-        "",
+        "  Total due: 120.00  ",
     ],
-    ids=["plain", "unicode", "signature", "json", "long", "empty"],
+    ids=["plain", "unicode", "signature", "json", "long", "padded"],
 )
 async def test_strings_are_text(run, provider, source):
     assert await run(Invoice, configured(), source) == Invoice(total=42)
@@ -71,6 +71,12 @@ async def test_path_is_read_and_typed_by_extension(run, provider, tmp_path):
 async def test_missing_path_raises_file_not_found(run):
     with pytest.raises(FileNotFoundError):
         await run(Invoice, configured(), Path("/missing/invoice.pdf"))
+
+
+def test_3gp_files_are_typed_as_video(tmp_path):
+    path = tmp_path / "clip.3gp"
+    path.write_bytes(b"\x00\x00\x00\x18ftyp3gp4")
+    assert _content.load(path, None).media_type == "video/3gpp"
 
 
 async def test_async_directory_path_raises_is_a_directory(tmp_path):
@@ -239,7 +245,9 @@ async def test_bytes_are_typed_by_their_leading_bytes(run, provider):
         (ftyp(b"heic", size=12), "image/heic"),
         (ftyp(b"mp42", compatible=b"iso"), "video/mp4"),
         (b"plain text, caf\xc3\xa9", "text/plain"),
-        (b"\xff\xfe\x00\x01", None),
+        ("Café".encode("utf-16"), "text/plain"),
+        (b"\x00\x00\xfe\xff\x00\x00\x00A", "text/plain"),
+        (b"\x80\x81\x82\xff", None),
     ],
 )
 def test_sniffs_media_type(data, media_type):
@@ -248,7 +256,102 @@ def test_sniffs_media_type(data, media_type):
 
 def test_uninferable_media_type_raises():
     with pytest.raises(ValueError, match="media_type"):
-        extract(Invoice, configured(), b"\xff\xfe\x00\x01")
+        extract(Invoice, configured(), b"\x80\x81\x82\xff")
+
+
+@pytest.mark.parametrize(
+    "data,media_type,empty",
+    [
+        (b"", "text/plain", True),
+        (b"  \n\t", "text/plain", True),
+        (b"\xc2\xa0", "text/plain", True),
+        (b"Total due: 120.00", "text/plain", False),
+        (b"{}", "application/json", False),
+        (b"  \n", "application/json", True),
+        (b"", "application/pdf", True),
+        (b"  \n", "application/pdf", False),
+        (b"%PDF-1.7 fake", "application/pdf", False),
+        (b"", "image/png", True),
+        (b"\x89PNG....", "image/png", False),
+    ],
+    ids=[
+        "empty-text",
+        "whitespace-text",
+        "nbsp-text",
+        "plain-text",
+        "json",
+        "whitespace-json",
+        "empty-pdf",
+        "whitespace-pdf",
+        "pdf",
+        "empty-image",
+        "png",
+    ],
+)
+def test_empty_content_depends_on_bytes_and_text_whitespace(data, media_type, empty):
+    assert _content.Content(data, media_type).is_empty is empty
+
+
+@pytest.mark.parametrize(
+    "source,media_type",
+    [
+        ("", None),
+        ("  \n\t", None),
+        (b"", None),
+        (b" \n", None),
+        (b"", "application/pdf"),
+        (b"", "image/png"),
+    ],
+    ids=[
+        "empty-text",
+        "whitespace-text",
+        "empty-bytes",
+        "whitespace-bytes",
+        "empty-pdf",
+        "empty-png",
+    ],
+)
+async def test_empty_sources_are_rejected_before_a_model_request(run, provider, source, media_type):
+    kwargs = {} if media_type is None else {"media_type": media_type}
+    with pytest.raises(ValueError, match="The source is empty") as error:
+        await run(Invoice, configured(), source, **kwargs)
+    assert "Next step:" in str(error.value)
+    assert provider.requests == []
+
+
+async def test_empty_files_and_blank_text_files_are_rejected(run, provider, tmp_path):
+    empty_pdf = tmp_path / "empty.pdf"
+    empty_pdf.write_bytes(b"")
+    blank_text = tmp_path / "blank.txt"
+    blank_text.write_text("  \n")
+    whitespace_pdf = tmp_path / "spaces.pdf"
+    whitespace_pdf.write_bytes(b"  \n")
+
+    for path in (empty_pdf, blank_text):
+        with pytest.raises(ValueError, match="The source is empty"):
+            await run(Invoice, configured(), path)
+        assert provider.requests == []
+
+    await run(Invoice, configured(), whitespace_pdf)
+    assert document(provider)["type"] == "input_file"
+
+
+async def test_empty_url_bodies_are_rejected_without_a_model_request(run, provider):
+    def empty_text(request):
+        return httpx.Response(200, content=b"", headers={"content-type": "text/plain"})
+
+    def blank_text(request):
+        return httpx.Response(200, content=b" \n", headers={"content-type": "text/plain"})
+
+    def empty_pdf(request):
+        return httpx.Response(200, content=b"", headers={"content-type": "application/pdf"})
+
+    for handler in (empty_text, blank_text, empty_pdf):
+        provider.requests.clear()
+        provider.reply(handler)
+        with pytest.raises(ValueError, match="The source is empty"):
+            await run(Invoice, configured(), "https://example.com/empty")
+        assert [request.method for request in provider.requests] == ["GET"]
 
 
 @pytest.mark.parametrize(
@@ -719,6 +822,140 @@ async def test_invalid_source_url_is_an_extraction_error(mode):
     with pytest.raises(ExtractionError, match="InvalidURL") as error:
         await _fetch(mode, "http://\x00")
     assert "\x00" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "data,expected",
+    [
+        (b"Total due: 120.00", "Total due: 120.00"),
+        ("Café 東京".encode(), "Café 東京"),
+        (b"\xef\xbb\xbfHello", "Hello"),
+        ("Café".encode("utf-16"), "Café"),
+        (b"\xfe\xff\x00C\x00a\x00f\x00\xe9", "Café"),
+        ("Café".encode("utf-32"), "Café"),
+        (b"\x00\x00\xfe\xff\x00\x00\x00C\x00\x00\x00a\x00\x00\x00f\x00\x00\x00\xe9", "Café"),
+        (b"", ""),
+    ],
+    ids=[
+        "ascii",
+        "utf-8",
+        "utf-8-bom",
+        "utf-16-le-bom",
+        "utf-16-be-bom",
+        "utf-32-le-bom",
+        "utf-32-be-bom",
+        "empty",
+    ],
+)
+def test_text_honors_boms_and_utf8(data, expected):
+    assert _content.load(data, "text/plain").text == expected
+
+
+@pytest.mark.parametrize(
+    "media_type,data,expected",
+    [
+        ("text/plain; charset=iso-8859-1", "Café".encode("latin-1"), "Café"),
+        ('text/plain; charset="windows-1252"', "€".encode("cp1252"), "€"),
+        ("text/plain; charset=utf-16", "Café".encode("utf-16-le"), "Café"),
+        ("text/plain; charset=utf16", "Café".encode("utf-16-le"), "Café"),
+        ("text/plain; charset=utf-16le", "Café".encode("utf-16-le"), "Café"),
+        ("text/plain; charset=utf-16-le", "Café".encode("utf-16-le"), "Café"),
+        ("text/plain; charset=utf-16be", "Café".encode("utf-16-be"), "Café"),
+        ("text/plain; charset=utf-16-be", "Café".encode("utf-16-be"), "Café"),
+        ("text/plain; charset=utf-32", "Café".encode("utf-32-le"), "Café"),
+        ("text/plain; charset=utf32", "Café".encode("utf-32-le"), "Café"),
+        ("text/plain; charset=utf-8; boundary=x", b"plain", "plain"),
+        ("text/plain; charset=", b"plain", "plain"),
+        ("text/plain; boundary=x", b"plain", "plain"),
+    ],
+)
+def test_declared_charset_is_used(media_type, data, expected):
+    content = _content.load(data, media_type)
+    assert content.media_type == "text/plain"
+    assert content.text == expected
+
+
+def test_bom_overrides_declared_charset():
+    data = "Café".encode("utf-16")
+    content = _content.load(data, "text/plain; charset=utf-8")
+    assert content.text == "Café"
+
+
+def test_undecodable_text_is_not_replaced():
+    content = _content.load(b"hello\xffworld", "text/plain")
+    with pytest.raises(ValueError, match="Could not decode") as error:
+        _ = content.text
+    assert "Next step:" in str(error.value)
+    assert "\ufffd" not in str(error.value)
+
+
+def test_unknown_charset_is_rejected():
+    content = _content.load(b"hello", "text/plain; charset=not-a-charset")
+    with pytest.raises(ValueError, match="Unknown text charset") as error:
+        _ = content.text
+    assert "Next step:" in str(error.value)
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_url_charset_decodes_legacy_text(provider, mode):
+    def handler(request):
+        return httpx.Response(
+            200,
+            content="Café".encode("latin-1"),
+            headers={"content-type": 'text/plain; charset="iso-8859-1"'},
+        )
+
+    provider.reply(handler)
+    content = await _fetch(mode, "https://example.com/note")
+    assert content.media_type == "text/plain"
+    assert content.charset == "iso-8859-1"
+    assert content.text == "Café"
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_url_utf16_bom_is_text(provider, mode):
+    def handler(request):
+        return httpx.Response(
+            200,
+            content="Total due: 120.00".encode("utf-16"),
+            headers={"content-type": "application/octet-stream"},
+        )
+
+    provider.reply(handler)
+    content = await _fetch(mode, "https://example.com/download")
+    assert content.media_type == "text/plain"
+    assert content.text == "Total due: 120.00"
+
+
+async def test_extract_sends_decoded_legacy_url_text(run, provider):
+    def page(request):
+        return httpx.Response(
+            200,
+            content="Total due: 120.00".encode("latin-1"),
+            headers={"content-type": "text/plain; charset=iso-8859-1"},
+        )
+
+    provider.reply(page, output())
+    await run(Invoice, configured(), "https://example.com/invoice.txt")
+    assert document(provider) == {"type": "input_text", "text": "Total due: 120.00"}
+
+
+def test_extract_rejects_undecodable_text_file(tmp_path):
+    path = tmp_path / "invoice.txt"
+    path.write_bytes(b"Total due: \xff")
+    with pytest.raises(ValueError, match="Could not decode"):
+        extract(Invoice, configured(), path)
+
+
+def test_declared_charset_and_header_edge_cases():
+    assert _content._declared_charset(None) is None
+    assert _content._declared_charset("; charset=utf-8") == "utf-8"
+    assert _content._declared_charset("text/plain; charset=") is None
+    assert _content._declared_charset("text/plain; boundary=x") is None
+    assert _content._header_media(None) is None
+    assert _content._header_media("; charset=utf-8") is None
+    assert _content._header_media("application/octet-stream; charset=utf-8") is None
+    assert _content._header_media("TEXT/PLAIN; charset=utf-8") == "text/plain"
 
 
 class _Clock:

@@ -1,5 +1,7 @@
 //! Schema + model + source -> a validated instance of that schema.
 
+use std::sync::OnceLock;
+
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
@@ -184,6 +186,7 @@ where
     }
 
     let content = load(source, options.media_type).await?;
+    reject_empty(&content)?;
     let owned_client;
     let client = match options.client {
         Some(c) => c,
@@ -195,10 +198,17 @@ where
 
     let mut guidance: Option<String> = options.instructions.map(str::to_string);
     let mut attempt: usize = 0;
+    let schema_cache = OnceLock::new();
 
     loop {
         attempt += 1;
-        let (path, body) = build_request(schema, resolved, &content, guidance.as_deref())?;
+        let (path, body) = build_request(
+            schema,
+            resolved,
+            &content,
+            guidance.as_deref(),
+            &schema_cache,
+        )?;
         let payload = transport::post(resolved, &path, &body, client).await?;
 
         let parsed = parse_payload(schema, resolved, &payload, include_metadata);
@@ -243,18 +253,30 @@ where
     }
 }
 
+fn reject_empty(content: &crate::content::Content) -> Result<()> {
+    if content.is_empty() {
+        return Err(Error::InvalidConfig(
+            "The source is empty.\n\
+             Next step: Pass document text, or a non-empty file, URL, or bytes."
+                .to_string(),
+        ));
+    }
+    Ok(())
+}
+
 fn build_request(
     schema: &Value,
     resolved: &ResolvedModel,
     content: &crate::content::Content,
     instructions: Option<&str>,
+    schema_cache: &OnceLock<Value>,
 ) -> Result<(String, Value)> {
     if resolved.api == Api::OpenRouterExtractions {
         openrouter_extractions::request(schema, resolved, content, instructions)
     } else if resolved.api.is_decisions() {
         decisions::request(schema, resolved, content, instructions)
     } else {
-        providers::request(schema, resolved, content, instructions)
+        providers::request(schema, resolved, content, instructions, schema_cache)
     }
 }
 

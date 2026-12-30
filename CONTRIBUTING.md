@@ -11,6 +11,17 @@ uv run ruff format --check .
 uv run ty check
 ```
 
+Rust (from `rust/`; CI fails below 85% line coverage):
+
+```bash
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked --version 0.9.4
+cargo llvm-cov --locked --fail-under-lines 85
+```
+
 Create a branch from `main`, keep the change focused, and open a pull request. PRs
 need a code owner's approval and a green `CI` check.
 
@@ -36,7 +47,7 @@ of that schema. Keep it that way.
 | --- | --- |
 | `_extract.py` | `extract` and `extract_async`: resolve, load, request, validate, retry |
 | `models.py` | `Model`, the provider table, and `resolve` |
-| `_content.py` | Text, paths, URLs, and bytes become content with a media type |
+| `_content.py` | Text, paths, URLs, and bytes become content with a media type. Encodings and adapted schemas are cached on that content for one extraction |
 | `_providers.py` | General structured-output APIs |
 | `_decisions.py` | Decisions APIs for closed-set schemas |
 | `_openrouter_extractions.py` | OpenRouter's typed field API |
@@ -87,6 +98,21 @@ uv run --env-file .env pytest --live -m live --no-cov -k "openrouter_gemini and 
 
 Without `--live` these cases are skipped even when credentials are present. With it,
 a missing key fails the selected case and names the variable to set.
+
+## Invoice extraction eval
+
+[`tests/fixtures/invoices/EVAL.md`](tests/fixtures/invoices/EVAL.md) is the
+copy-pasteable recipe that scores those same seven invoices field by field
+(`exact` / `mismatch` / `missing` / `type_invalid`). It reuses the live harness
+models and fixtures. Default `pytest` does not run it.
+
+```bash
+uv run --env-file .env python scripts/eval_invoices.py --live --output /tmp/invoice-eval.json
+```
+
+The write-up records models, fixtures, and how to date a snapshot. One run is
+not a universal accuracy claim, and this repository does not publish invented
+scores.
 
 ## Releases
 

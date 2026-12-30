@@ -410,7 +410,7 @@ const PROVIDERS: &[ProviderInfo] = &[
         base_url: "https://api.mistral.ai/v1",
         key_env: Some("MISTRAL_API_KEY"),
         url_env: "MISTRAL_BASE_URL",
-        inputs: "Encoded as openai-chat; PDF with --api mistral-ocr",
+        inputs: "Encoded as openai-chat; PDF and images with --api mistral-ocr",
     },
     ProviderInfo {
         prefix: "xai",
@@ -464,7 +464,7 @@ const PROVIDERS: &[ProviderInfo] = &[
         base_url: "",
         key_env: Some("AWS_BEARER_TOKEN_BEDROCK"),
         url_env: "BEDROCK_BASE_URL",
-        inputs: "Text, PNG, JPEG, GIF, WebP, PDF (needs AWS_REGION)",
+        inputs: "Text, PNG, JPEG, GIF, WebP, PDF, MP4, MOV, MKV, WebM, 3GP, FLV, MPEG, MPG, WMV (needs AWS_REGION)",
     },
 ];
 
