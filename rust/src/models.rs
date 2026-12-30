@@ -30,6 +30,8 @@ pub enum Api {
     Bedrock,
     #[serde(rename = "mistral-ocr")]
     MistralOcr,
+    #[serde(rename = "together")]
+    Together,
     #[serde(rename = "gemini-decisions")]
     GeminiDecisions,
     #[serde(rename = "openai-decisions")]
@@ -51,6 +53,7 @@ impl Api {
             Self::Cohere => "cohere",
             Self::Bedrock => "bedrock",
             Self::MistralOcr => "mistral-ocr",
+            Self::Together => "together",
             Self::GeminiDecisions => "gemini-decisions",
             Self::OpenAiDecisions => "openai-decisions",
             Self::OpenRouterDecisions => "openrouter-decisions",
@@ -85,6 +88,7 @@ impl FromStr for Api {
             "cohere" => Ok(Self::Cohere),
             "bedrock" => Ok(Self::Bedrock),
             "mistral-ocr" => Ok(Self::MistralOcr),
+            "together" => Ok(Self::Together),
             "gemini-decisions" => Ok(Self::GeminiDecisions),
             "openai-decisions" => Ok(Self::OpenAiDecisions),
             "openrouter-decisions" => Ok(Self::OpenRouterDecisions),
@@ -96,7 +100,7 @@ impl FromStr for Api {
     }
 }
 
-/// Structured output mode for Chat Completions and Anthropic Messages.
+/// Structured output mode for Chat Completions, Together, and Anthropic Messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum OutputMode {
     #[serde(rename = "tool")]
@@ -436,6 +440,15 @@ const PROVIDERS: &[ProviderInfo] = &[
         inputs: "Encoded as openai-chat",
     },
     ProviderInfo {
+        prefix: "together",
+        aliases: &[],
+        api: Api::Together,
+        base_url: "https://api.together.ai/v1",
+        key_env: Some("TOGETHER_API_KEY"),
+        url_env: "TOGETHER_BASE_URL",
+        inputs: "Text, images, WAV",
+    },
+    ProviderInfo {
         prefix: "cohere",
         aliases: &[],
         api: Api::Cohere,
@@ -576,9 +589,9 @@ fn resolve_api(model: &Model, prefix: &str, name: &str, default: Api) -> Result<
         default
     };
 
-    if model.output_mode.is_some() && !matches!(api, Api::Chat | Api::Anthropic) {
+    if model.output_mode.is_some() && !matches!(api, Api::Chat | Api::Anthropic | Api::Together) {
         return Err(Error::InvalidConfig(
-            "output_mode is only configurable for Chat Completions and Anthropic Messages."
+            "output_mode is only configurable for Chat Completions, Together, and Anthropic Messages."
                 .to_string(),
         ));
     }

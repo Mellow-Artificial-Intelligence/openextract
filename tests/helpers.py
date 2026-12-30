@@ -35,6 +35,10 @@ def output(api="responses", value=None):
         },
         "chat": {"choices": [{"finish_reason": "tool_calls", "message": {"tool_calls": [call]}}]},
         "chat-json": {"choices": [{"finish_reason": "stop", "message": {"content": text}}]},
+        "together": {"choices": [{"finish_reason": "eos", "message": {"content": text}}]},
+        "together-tool": {
+            "choices": [{"finish_reason": "tool_calls", "message": {"tool_calls": [call]}}]
+        },
         "anthropic": {"stop_reason": "tool_use", "content": [{"type": "tool_use", **tool_use}]},
         "anthropic-json": {"stop_reason": "end_turn", "content": [{"type": "text", "text": text}]},
         "gemini": {
