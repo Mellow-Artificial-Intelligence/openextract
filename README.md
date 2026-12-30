@@ -91,7 +91,7 @@ or a URL.
 | --- | --- |
 | `schema` | The Pydantic model to fill. Field descriptions, constraints, and validators all apply. |
 | `model` | A `"provider:model"` string such as `"anthropic:claude-sonnet-5-5"`, or a configured [`Model`](#models-and-settings). |
-| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. URL downloads are capped at 50 MiB and follow at most three redirects, only to the same host and port. |
+| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. URL downloads are capped at 50 MiB, must finish within 30 seconds, and follow at most three redirects, only to the same host and port. |
 | `instructions` | Optional guidance for this call. |
 | `media_type` | Overrides detection. Text defaults to `text/plain`; otherwise the file extension, the URL's `Content-Type`, then the leading bytes decide. |
 | `client` | Your own `httpx.Client` (or `httpx.AsyncClient`) for model requests. It stays open. Source URLs are fetched separately, without model credentials. |
@@ -390,7 +390,7 @@ exception as `__cause__` when there is one.
 | Exception | Raised when |
 | --- | --- |
 | `ModelError` | A model request fails, or the provider reports an HTTP or generation error. Exposes `status_code`, `code`, `provider`, `finish_reason`, and `native_finish_reason` when known. |
-| `SchemaValidationError` | The output does not match the schema, was refused or truncated, or the response is malformed. |
+| `SchemaValidationError` | The output does not match the schema, was refused or truncated, a Gemini prompt was blocked or generation stopped early, or the response is malformed. |
 | `ExtractionError` | A source URL cannot be fetched, or a provider key or Bedrock region is missing. |
 
 Invalid configuration and unsupported media raise `ValueError`; an unsupported model
@@ -409,7 +409,10 @@ Next step: Check the API key or authentication headers for the selected provider
 
 Messages include selected provider details rather than whole response bodies, with
 known credentials redacted. Schema errors list at most five field paths and never
-echo the invalid values. Chained exceptions keep full diagnostics and can contain
+echo the invalid values. Gemini prompt blocks and early stops name `blockReason`
+or `finishReason` and any blocked safety categories, without candidate text or
+other document content. Those failures, like other refusals and truncated output,
+fail immediately. Chained exceptions keep full diagnostics and can contain
 sensitive data, so handle them with care in logs. Match on exception classes and
 `ModelError` attributes, not message text.
 

@@ -38,7 +38,19 @@ timing when that is known.
   secret before publishing to PyPI or creating the GitHub release. A missing
   crates.io credential fails the run without publishing.
 
+### Fixed
+- Gemini prompt blocks and early generation stops now report `blockReason` or
+  `finishReason`, plus any blocked safety categories, in both the Python library
+  and the Rust crate. These failures still fail immediately without a validation
+  retry. Error messages omit candidate text, finish messages, and other document
+  content.
+
 ### Security
+- Python source-URL downloads must finish within 30 seconds. HTTPX's 30 second
+  timeout still applies to each connect, read, write, and pool wait, and a
+  separate deadline now covers the whole download, including redirects. A
+  server that sends data slowly can no longer keep the download open
+  indefinitely. The error is `ExtractionError` and does not include the URL.
 - Locked `serde`, `serde_core`, and `serde_derive` move from yanked 1.0.229 to
   1.0.230. The yank is not a RustSec advisory. Manifest constraints are
   unchanged.
