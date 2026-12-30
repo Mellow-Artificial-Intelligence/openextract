@@ -121,6 +121,11 @@ class Content:
     def text(self) -> str:
         return _decode_text(self.data, self.charset)
 
+    @property
+    def is_empty(self) -> bool:
+        """True for zero-length content, or text that is only whitespace."""
+        return not self.data or (self.is_text and not self.text.strip())
+
 
 def load(source: Source, media_type: str | None) -> Content:
     """Read text, a URL, bytes, or a path. An explicit ``media_type`` always wins.

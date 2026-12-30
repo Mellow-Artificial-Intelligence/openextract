@@ -186,6 +186,7 @@ where
     }
 
     let content = load(source, options.media_type).await?;
+    reject_empty(&content)?;
     let owned_client;
     let client = match options.client {
         Some(c) => c,
@@ -250,6 +251,17 @@ where
             }
         }
     }
+}
+
+fn reject_empty(content: &crate::content::Content) -> Result<()> {
+    if content.is_empty() {
+        return Err(Error::InvalidConfig(
+            "The source is empty.\n\
+             Next step: Pass document text, or a non-empty file, URL, or bytes."
+                .to_string(),
+        ));
+    }
+    Ok(())
 }
 
 fn build_request(

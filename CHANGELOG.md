@@ -20,8 +20,9 @@ timing when that is known.
   frozen fixtures field by field using the existing live harness models.
   Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
 - Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
-  MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
-  whose base64 encoding is 25 MB or larger, matching the Converse
+  MPG, and WMV. Empty clips are rejected before any model request. The adapter
+  rejects other video types and payloads whose base64 encoding is 25 MB or
+  larger, matching the Converse
   [`VideoSource`](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoSource.html)
   limit. Python now types `.3gp` and `.3gpp` files as `video/3gpp`.
 - Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
@@ -58,6 +59,11 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
+- Empty sources are rejected before any model request in the Python library
+  and the Rust crate/CLI. A source is empty when the loaded content has no
+  bytes, or when text is only whitespace. Non-text payloads with any bytes
+  are still sent. Python raises `ValueError`; Rust returns `InvalidConfig`
+  (CLI exit code `2`).
 - Validation retries reuse the loaded source encoding and adapted request schema
   from the first attempt. Request bodies stay the same, and the cached encoding
   is dropped when the extraction finishes.
