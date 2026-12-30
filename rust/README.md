@@ -76,7 +76,7 @@ Exit codes:
 - `2`: Invalid CLI usage, config, schema, or unsupported media type
 - `3`: Missing API key / Bedrock region, local file I/O error, or source URL fetch failure
 - `4`: Provider HTTP, network, or generation error
-- `5`: Schema validation failure, refusal, truncation, or malformed provider output
+- `5`: Schema validation failure, refusal, truncation, Gemini prompt block or early stop, or malformed provider output. Gemini messages name `blockReason` or `finishReason` and omit document content.
 
 ### Discover available providers and configured keys
 

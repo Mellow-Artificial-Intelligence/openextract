@@ -65,7 +65,10 @@ tests skip when the directory is absent, and `cargo package --locked` still
 succeeds.
 
 For a new adapter, cover the request body, media encoding, unsupported inputs,
-refusals, and truncated output, and update the provider table in the README.
+refusals, and truncated output, and update the provider table and input-format
+matrix in the README. `tests/test_provider_matrix.py` fails when that matrix
+drifts from the adapters. Add a `ROUTES` entry for a new provider or API, and a
+`FORMATS` entry plus matrix column for a new input format.
 
 ## Live provider checks
 
@@ -126,10 +129,10 @@ workflow; the only release secret is `CARGO_REGISTRY_TOKEN`.
 
 Publishing the crate reads that secret. Create a crates.io API token that is
 allowed to publish a new crate (the first release creates `openextract`) and add
-it before pushing the tag. If the secret is missing, the crate job fails and names
-the secret. The PyPI publish and the GitHub release still finish. Add the secret,
-then re-run the failed jobs so they retry against the same commit. A fresh run of
-the whole workflow sees the version on PyPI and does not publish again.
+it before pushing the tag. The workflow checks that the secret is present before
+it publishes to PyPI or creates the GitHub release. If the secret is missing, the
+run fails, names the secret, and publishes nothing. Add the secret, then re-run
+the workflow.
 
 Check the finished release on PyPI, at
 `https://crates.io/crates/openextract/<version>`, and on the GitHub release
@@ -140,8 +143,11 @@ checks the archives you downloaded.
 
 `[tool.uv] exclude-newer` in `pyproject.toml` refuses any package version published
 after that date, which protects against short-lived compromised releases.
-Dependencies are never upgraded automatically. To upgrade, move the date to at least
+Python dependencies are never upgraded automatically. To upgrade, move the date to at least
 24 hours ago, run `uv lock --upgrade`, and open a pull request.
+
+Cargo updates under `rust/` arrive as grouped weekly Dependabot pull requests.
+The Dependency audit workflow scans both lockfiles for known advisories.
 
 The `package` CI job builds the wheel and source distribution, installs each with
 only the locked runtime dependencies, and runs `scripts/check_package.py`. That
@@ -149,3 +155,7 @@ script fails when the wheel, the installed package, or the installed runtime out
 its limit, or when the set of dependencies changes, then imports the package and
 runs a first extraction with networking blocked. Raise a limit only in a pull request
 that shows the measurements and the reason.
+
+The `test-minimum` CI job installs each `[project.dependencies]` entry at the
+lower bound declared in `pyproject.toml` and runs the offline test suite. Keep
+those bounds as simple `name>=version` requirements so the job can read them.

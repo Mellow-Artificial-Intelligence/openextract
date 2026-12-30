@@ -38,6 +38,25 @@
       }
     },
     {
+      "id": "responses-png-normalized-media-type",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "Image/PNG; foo=bar",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_image",
+          "image_url": "data:image/png;base64,iVBORw=="
+        }
+      }
+    },
+    {
       "id": "responses-pdf",
       "api": "responses",
       "model": "openai:test",

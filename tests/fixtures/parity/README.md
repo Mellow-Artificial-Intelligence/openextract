@@ -15,8 +15,10 @@ Python reads this directory from `tests/test_parity.py`. Rust reads it from
 the crate directory, so the Rust tests skip when the fixtures are absent and
 `cargo package --locked` still succeeds.
 
-Cases that the two MIME tables currently disagree on, and areas other changes
-are likely to revise, are left out on purpose: HEIC/AVIF/M4A detection, media
-type aliases and normalization (`audio/x-wav` vs `audio/wav`, YAML/XML names,
-compound suffixes such as `.tar.gz`), body charset decoding, and empty
-documents.
+Explicit `media_type` values are stored as the lowercase type and subtype, so
+the fixtures include case, surrounding space, and parameter cases such as
+`Text/Plain; charset=utf-8`. Cases that the two MIME tables currently disagree
+on, and areas other changes are likely to revise, are left out on purpose:
+HEIC/AVIF/M4A detection, media type aliases (`audio/x-wav` vs `audio/wav`,
+YAML/XML names, compound suffixes such as `.tar.gz`), body charset decoding,
+and empty documents.

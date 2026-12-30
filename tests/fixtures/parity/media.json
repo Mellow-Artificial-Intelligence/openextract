@@ -683,6 +683,81 @@
         "is_image": false,
         "is_pdf": false
       }
+    },
+    {
+      "id": "explicit-text-case-and-charset",
+      "source": {
+        "kind": "bytes",
+        "hex": "546f74616c206475653a203132302e3030"
+      },
+      "media_type": "Text/Plain; charset=utf-8",
+      "expect": {
+        "status": "ok",
+        "media_type": "text/plain",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "explicit-json-case-and-charset",
+      "source": {
+        "kind": "bytes",
+        "hex": "7b22746f74616c223a203132302e30307d"
+      },
+      "media_type": "Application/JSON; charset=utf-8",
+      "expect": {
+        "status": "ok",
+        "media_type": "application/json",
+        "is_text": true,
+        "is_image": false,
+        "is_pdf": false
+      }
+    },
+    {
+      "id": "explicit-pdf-case",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e372066616b65"
+      },
+      "media_type": "APPLICATION/PDF",
+      "expect": {
+        "status": "ok",
+        "media_type": "application/pdf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": true
+      }
+    },
+    {
+      "id": "explicit-pdf-space-and-params",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e372066616b65"
+      },
+      "media_type": "  application/pdf ; charset=binary  ",
+      "expect": {
+        "status": "ok",
+        "media_type": "application/pdf",
+        "is_text": false,
+        "is_image": false,
+        "is_pdf": true
+      }
+    },
+    {
+      "id": "explicit-png-params",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e472e2e2e2e"
+      },
+      "media_type": "Image/PNG; foo=bar",
+      "expect": {
+        "status": "ok",
+        "media_type": "image/png",
+        "is_text": false,
+        "is_image": true,
+        "is_pdf": false
+      }
     }
   ]
 }
