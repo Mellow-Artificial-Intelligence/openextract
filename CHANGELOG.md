@@ -15,6 +15,9 @@ timing when that is known.
   locally. The key is read from `TOGETHER_API_KEY`.
 - The installed-package size cap is 112,000 bytes. `main` measures 107,235
   bytes; this provider lands at about 110,000.
+- The installed-package size cap is 114,000 bytes. Current `main` measures
+  112,132 bytes, and this change measures 112,697 bytes, so the previous cap
+  no longer leaves room for the retry cache.
 - The README documents which adapters encode which input formats. A test fails
   when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site

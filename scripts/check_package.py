@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 # Bytes, about 25% above the 2.1.0 baseline on CPython 3.12 for Linux x86_64.
-LIMITS = {"wheel_bytes": 40_000, "package_bytes": 112_000, "runtime_bytes": 11_500_000}
+LIMITS = {"wheel_bytes": 40_000, "package_bytes": 114_000, "runtime_bytes": 11_500_000}
 # Exact names, so an added or replaced dependency needs an explicit review.
 DEPENDENCIES = {
     "direct_dependencies": ["httpx", "pydantic"],

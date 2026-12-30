@@ -99,8 +99,8 @@ def _build_responses(
         document = {"type": "input_file", "file_data": content.data_uri, "filename": filename}
     else:
         raise _unsupported_media_error("responses", content)
-    strict_schema = content.reuse("openai_strict", lambda: openai_strict(schema))
-    output = {"type": "json_schema", "name": "extract", "schema": strict_schema, "strict": True}
+    strict = content.reuse("openai_strict", lambda: openai_strict(schema))
+    output = {"type": "json_schema", "name": "extract", "schema": strict, "strict": True}
     body = {
         "model": model.model_name,
         "input": [{"role": "user", "content": [{"type": "input_text", "text": PROMPT}, document]}],
@@ -132,8 +132,8 @@ def _build_chat(
     messages = [*_system_messages(instructions), _user_message(PROMPT, document)]
     body: dict[str, Any] = {"model": model.model_name, "messages": messages}
     if model.config.output_mode == "json_schema":
-        strict_schema = content.reuse("openai_strict", lambda: openai_strict(schema))
-        output = {"name": "extract", "strict": True, "schema": strict_schema}
+        strict = content.reuse("openai_strict", lambda: openai_strict(schema))
+        output = {"name": "extract", "strict": True, "schema": strict}
         body["response_format"] = {"type": "json_schema", "json_schema": output}
     else:
         tool = {"name": "extract", "description": _TOOL_DESCRIPTION, "parameters": schema}
@@ -167,10 +167,10 @@ def _build_together(
 ) -> Request:
     document = _together_document(content)
     if model.config.output_mode != "tool":
-        strict_schema = content.reuse("openai_strict", lambda: openai_strict(schema))
-        prompt = f"{PROMPT} Return JSON for this schema: {json.dumps(strict_schema)}"
+        strict = content.reuse("openai_strict", lambda: openai_strict(schema))
+        prompt = f"{PROMPT} Return JSON for this schema: {json.dumps(strict)}"
         messages = [*_system_messages(instructions), _user_message(prompt, document)]
-        output = {"name": "extract", "strict": True, "schema": strict_schema}
+        output = {"name": "extract", "strict": True, "schema": strict}
         return "/chat/completions", {
             "model": model.model_name,
             "messages": messages,
