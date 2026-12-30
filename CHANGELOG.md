@@ -9,6 +9,10 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
+  uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
+  reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
+  locally. The key is read from `TOGETHER_API_KEY`.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io

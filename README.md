@@ -126,6 +126,7 @@ choose must support the input type and the structured output its adapter uses.
 | `google`, `google-gla`, `gemini` | `generateContent`, JSON Schema | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Text, images, PDF, audio, video, Office, OpenDocument |
 | `openrouter` | Chat Completions, [Extractions](#openrouter-extractions), or [Decisions](#decision-models), by model | `OPENROUTER_API_KEY` | Depends on the API and model |
 | `groq`, `mistral`, `xai`, `cerebras`, `huggingface` | Chat Completions, tool or JSON Schema | `GROQ_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `CEREBRAS_API_KEY`, `HF_TOKEN` | Encoded as `openai-chat`; support varies by endpoint |
+| `together` | Chat Completions, JSON Schema or tool | `TOGETHER_API_KEY` | Text, images, WAV |
 | `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF, including scans |
 | `cohere` | V2 Chat, JSON Schema | `CO_API_KEY` | Text, images |
 | `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF |
@@ -147,6 +148,11 @@ model that rejects an encoded input reports it as `ModelError`.
   SigV4 signing is not built in: pass your own authenticated `client` and
   `Model(..., api_key="")` to skip the key lookup.
 - **Ollama** structured output works locally; Ollama Cloud does not support it yet.
+- **Together** uses Chat Completions at `https://api.together.ai/v1`. Structured
+  output defaults to `response_format` JSON Schema; `output_mode="tool"` forces a
+  function call. Completed replies may finish with `stop` or `eos`. PDF and MP3
+  inputs are rejected locally; send PDF text instead. Vision and WAV support
+  depend on the selected model.
 
 ## Models and settings
 
@@ -174,14 +180,14 @@ invoice = extract(Invoice, model, Path("invoice.pdf"))
 
 | Option | Meaning |
 | --- | --- |
-| `api` | `responses`, `chat`, `anthropic`, `gemini`, `ollama`, `cohere`, `bedrock`, `mistral-ocr`, `openai-decisions`, `gemini-decisions`, `openrouter-decisions`, or `openrouter-extractions`. |
-| `base_url` | Includes the API version, such as `https://host/v1`. Built-in providers also read `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`, `OPENROUTER_BASE_URL`, `GROQ_BASE_URL`, `MISTRAL_BASE_URL`, `XAI_BASE_URL`, `CEREBRAS_BASE_URL`, `HF_BASE_URL`, `COHERE_BASE_URL`, `BEDROCK_BASE_URL`, and `OLLAMA_BASE_URL`. |
+| `api` | `responses`, `chat`, `anthropic`, `gemini`, `ollama`, `cohere`, `together`, `bedrock`, `mistral-ocr`, `openai-decisions`, `gemini-decisions`, `openrouter-decisions`, or `openrouter-extractions`. |
+| `base_url` | Includes the API version, such as `https://host/v1`. Built-in providers also read `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`, `OPENROUTER_BASE_URL`, `GROQ_BASE_URL`, `MISTRAL_BASE_URL`, `XAI_BASE_URL`, `CEREBRAS_BASE_URL`, `HF_BASE_URL`, `TOGETHER_BASE_URL`, `COHERE_BASE_URL`, `BEDROCK_BASE_URL`, and `OLLAMA_BASE_URL`. |
 | `api_key`, `headers` | Credentials belong here, never in the URL. Explicit values win over the environment, and your headers win over generated ones. Omit `api_key` for keyless endpoints. |
 | `settings` | Generation parameters in the provider's own names. They go to the top level of the request, except Gemini (`generationConfig`, with `spreadsheetMetadata` on the input part), Ollama sampling (`settings["options"]`), and Bedrock inference (`settings["inferenceConfig"]`). Anthropic's `max_tokens` defaults to 4096. Request structure and schema fields cannot be replaced, streaming is not supported, and Decisions accept no settings. |
 | `timeout` | Seconds allowed for each model request. Defaults to 60. |
 | `max_retries` | Retries for transport failures and HTTP 408, 409, 429, 500, 502, 503, and 504, with exponential backoff or `Retry-After` capped at 30 seconds. Defaults to 2. Other errors and redirects fail immediately. |
 | `validation_retries` | Retries after output that fails your schema, with feedback that omits raw values. Defaults to 1. Each attempt has its own HTTP retry budget. Refusals, truncated output, and malformed responses fail immediately. |
-| `output_mode` | `"tool"` or `"json_schema"`, for Chat Completions and Anthropic Messages. Both default to a forced tool call. |
+| `output_mode` | `"tool"` or `"json_schema"`, for Chat Completions, Together, and Anthropic Messages. Chat Completions and Anthropic default to a forced tool call. Together defaults to JSON Schema. |
 
 OpenRouter serves Decisions and Extractions from `/api/alpha`. An
 `OPENROUTER_BASE_URL` ending in `/api/v1` is translated for them; an explicit

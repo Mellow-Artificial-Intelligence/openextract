@@ -73,7 +73,10 @@ def request(
 def parse[T: BaseModel](schema: type[T], model: ResolvedModel, payload: dict[str, Any]) -> T:
     """Validate the structured output, rejecting refusals and incomplete generations."""
     _, read = _ADAPTERS[model.api]
-    if model.config.output_mode == "json_schema":
+    if model.api == "together":
+        # Together documents JSON Schema as the structured-output path; tools stay opt-in.
+        read = _read_together_tool if model.config.output_mode == "tool" else _read_together_json
+    elif model.config.output_mode == "json_schema":
         read = _JSON_READERS[model.api]
     output = read(payload)
     if not isinstance(output, (str, dict)) or output == "":
@@ -154,6 +157,79 @@ def _read_chat_json(payload: dict[str, Any]) -> Any:
     if not isinstance(message["content"], str):
         raise ValueError("Expected JSON text in the model response.")
     return message["content"]
+
+
+def _together_json_mode(model: ResolvedModel) -> bool:
+    return model.config.output_mode != "tool"
+
+
+def _build_together(
+    model: ResolvedModel, schema: Schema, content: Content, instructions: str | None
+) -> Request:
+    document = _together_document(content)
+    if _together_json_mode(model):
+        strict_schema = openai_strict(schema)
+        # Together asks for a JSON instruction and a plain-text copy of the schema
+        # in addition to response_format.
+        prompt = (
+            f"{PROMPT} Return the extracted information as JSON that matches this schema: "
+            f"{json.dumps(strict_schema)}"
+        )
+        messages = [*_system_messages(instructions), _user_message(prompt, document)]
+        output = {"name": "extract", "strict": True, "schema": strict_schema}
+        body: dict[str, Any] = {
+            "model": model.model_name,
+            "messages": messages,
+            "response_format": {"type": "json_schema", "json_schema": output},
+        }
+        return "/chat/completions", body
+    messages = [*_system_messages(instructions), _user_message(PROMPT, document)]
+    tool = {"name": "extract", "description": _TOOL_DESCRIPTION, "parameters": schema}
+    return "/chat/completions", {
+        "model": model.model_name,
+        "messages": messages,
+        "tools": [{"type": "function", "function": tool}],
+        "tool_choice": {"type": "function", "function": {"name": "extract"}},
+    }
+
+
+def _read_together_json(payload: dict[str, Any]) -> Any:
+    choice = payload["choices"][0]
+    message = choice["message"]
+    # Together reports a natural stop as either "stop" or "eos".
+    if (
+        choice["finish_reason"] not in ("stop", "eos")
+        or message.get("refusal")
+        or message.get("tool_calls")
+    ):
+        raise ValueError("The model did not complete a JSON Schema response.")
+    if not isinstance(message["content"], str):
+        raise ValueError("Expected JSON text in the model response.")
+    return message["content"]
+
+
+def _read_together_tool(payload: dict[str, Any]) -> Any:
+    choice = payload["choices"][0]
+    message = choice["message"]
+    # Forced tool calls may finish as tool_calls, function_call, stop, or eos.
+    if choice["finish_reason"] not in ("tool_calls", "function_call", "stop", "eos") or message.get(
+        "refusal"
+    ):
+        raise ValueError(_INCOMPLETE_TOOL_CALL)
+    calls = [call["function"] for call in message.get("tool_calls", [])]
+    return _extract_tool_arguments(calls, "arguments")
+
+
+def _together_document(content: Content) -> dict[str, Any]:
+    """Encode Together chat content: text, images, and WAV. PDF file parts are rejected."""
+    if content.is_text:
+        return _text_block(content.text)
+    if content.is_image:
+        return {"type": "image_url", "image_url": {"url": content.data_uri}}
+    if content.media_type == "audio/wav":
+        audio = {"data": content.base64, "format": "wav"}
+        return {"type": "input_audio", "input_audio": audio}
+    raise _unsupported_media_error("together", content)
 
 
 def _build_cohere(
@@ -371,6 +447,7 @@ _ADAPTERS = {
     "gemini": (_build_gemini, _read_gemini),
     "ollama": (_build_ollama, _read_ollama),
     "cohere": (_build_cohere, _read_cohere),
+    "together": (_build_together, _read_together_json),
     "bedrock": (_build_bedrock, _read_bedrock),
     "mistral-ocr": (_build_mistral_ocr, _read_mistral_ocr),
 }

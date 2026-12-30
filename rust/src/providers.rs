@@ -68,6 +68,7 @@ pub(crate) fn request(
         Api::Gemini => build_gemini(model, schema, content, instructions)?,
         Api::Ollama => build_ollama(model, schema, content, instructions)?,
         Api::Cohere => build_cohere(model, schema, content, instructions)?,
+        Api::Together => build_together(model, schema, content, instructions)?,
         Api::Bedrock => build_bedrock(model, schema, content, instructions)?,
         Api::MistralOcr => build_mistral_ocr(model, schema, content, instructions)?,
         other => {
@@ -116,6 +117,8 @@ pub(crate) fn read_output(
         (Api::Gemini, _) => read_gemini(payload)?,
         (Api::Ollama, _) => read_ollama(payload)?,
         (Api::Cohere, _) => read_cohere(payload)?,
+        (Api::Together, Some(OutputMode::Tool)) => read_together_tool(payload)?,
+        (Api::Together, _) => read_together_json(payload)?,
         (Api::Bedrock, _) => read_bedrock(payload)?,
         (Api::MistralOcr, _) => read_mistral_ocr(payload)?,
         (other, _) => return Err(format!("Unsupported general adapter API: '{other}'.")),
@@ -353,6 +356,153 @@ fn read_chat_json(payload: &Map<String, Value>) -> std::result::Result<RawOutput
         .and_then(Value::as_str)
         .ok_or_else(|| "Expected JSON text in the model response.".to_string())?;
     Ok(RawOutput::JsonText(content.to_string()))
+}
+
+fn together_json_mode(model: &ResolvedModel) -> bool {
+    model.config.output_mode != Some(OutputMode::Tool)
+}
+
+fn build_together(
+    model: &ResolvedModel,
+    schema: &Value,
+    content: &Content,
+    instructions: Option<&str>,
+) -> Result<(String, Map<String, Value>)> {
+    let document = together_document(content)?;
+    let mut body = Map::new();
+    body.insert("model".to_string(), Value::String(model.model_name.clone()));
+    if together_json_mode(model) {
+        let strict_schema = openai_strict(schema)?;
+        // Together asks for a JSON instruction and a plain-text copy of the schema
+        // in addition to response_format.
+        let prompt = format!(
+            "{PROMPT} Return the extracted information as JSON that matches this schema: {}",
+            serde_json::to_string(&strict_schema).expect("JSON Schema values serialize")
+        );
+        let mut messages = system_messages(instructions);
+        messages.push(user_message(&prompt, document));
+        body.insert("messages".to_string(), Value::Array(messages));
+        body.insert(
+            "response_format".to_string(),
+            json!({
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "extract",
+                    "strict": true,
+                    "schema": strict_schema,
+                }
+            }),
+        );
+    } else {
+        let mut messages = system_messages(instructions);
+        messages.push(user_message(PROMPT, document));
+        body.insert("messages".to_string(), Value::Array(messages));
+        body.insert(
+            "tools".to_string(),
+            json!([{
+                "type": "function",
+                "function": {
+                    "name": "extract",
+                    "description": TOOL_DESCRIPTION,
+                    "parameters": schema,
+                }
+            }]),
+        );
+        body.insert(
+            "tool_choice".to_string(),
+            json!({"type": "function", "function": {"name": "extract"}}),
+        );
+    }
+    Ok(("/chat/completions".to_string(), body))
+}
+
+fn read_together_json(payload: &Map<String, Value>) -> std::result::Result<RawOutput, String> {
+    let choice = payload
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+        .and_then(Value::as_object)
+        .ok_or_else(|| "The provider returned an unexpected response structure.".to_string())?;
+    let message = choice
+        .get("message")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "The provider returned an unexpected response structure.".to_string())?;
+    let finish_reason = choice
+        .get("finish_reason")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "The provider returned an unexpected response structure.".to_string())?;
+    // Together reports a natural stop as either "stop" or "eos".
+    if !matches!(finish_reason, "stop" | "eos")
+        || message.get("refusal").is_some_and(is_truthy)
+        || message.get("tool_calls").is_some_and(is_truthy)
+    {
+        return Err("The model did not complete a JSON Schema response.".to_string());
+    }
+    let content = message
+        .get("content")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Expected JSON text in the model response.".to_string())?;
+    Ok(RawOutput::JsonText(content.to_string()))
+}
+
+fn read_together_tool(payload: &Map<String, Value>) -> std::result::Result<RawOutput, String> {
+    let choice = payload
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+        .and_then(Value::as_object)
+        .ok_or_else(|| "The provider returned an unexpected response structure.".to_string())?;
+    let message = choice
+        .get("message")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "The provider returned an unexpected response structure.".to_string())?;
+    let finish_reason = choice
+        .get("finish_reason")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "The provider returned an unexpected response structure.".to_string())?;
+    // Forced tool calls may finish as tool_calls, function_call, stop, or eos.
+    if !matches!(
+        finish_reason,
+        "tool_calls" | "function_call" | "stop" | "eos"
+    ) || message.get("refusal").is_some_and(is_truthy)
+    {
+        return Err(INCOMPLETE_TOOL_CALL.to_string());
+    }
+    let tool_calls = match message.get("tool_calls") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(arr)) => arr.clone(),
+        _ => return Err("The provider returned an unexpected response structure.".to_string()),
+    };
+    let mut functions = Vec::with_capacity(tool_calls.len());
+    for call in &tool_calls {
+        let func = call
+            .get("function")
+            .and_then(Value::as_object)
+            .ok_or_else(|| "The provider returned an unexpected response structure.".to_string())?;
+        functions.push(func);
+    }
+    let args = extract_tool_arguments(&functions, "arguments")?;
+    match args {
+        Value::String(s) => Ok(RawOutput::JsonText(s.clone())),
+        Value::Object(_) => Ok(RawOutput::JsonObject(args.clone())),
+        _ => Err("The model returned no structured output.".to_string()),
+    }
+}
+
+fn together_document(content: &Content) -> Result<Value> {
+    if content.is_text() {
+        return Ok(text_block(&content.text()));
+    }
+    if content.is_image() {
+        return Ok(json!({"type": "image_url", "image_url": {"url": content.data_uri()}}));
+    }
+    if content.media_type == "audio/wav" {
+        return Ok(json!({
+            "type": "input_audio",
+            "input_audio": {"data": content.base64(), "format": "wav"},
+        }));
+    }
+    Err(unsupported_media_error("together", content))
 }
 
 fn build_cohere(

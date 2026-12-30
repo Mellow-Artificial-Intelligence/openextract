@@ -84,7 +84,7 @@ struct Cli {
     #[arg(long, value_name = "JSON")]
     settings: Option<String>,
 
-    /// Structured output mode for Chat Completions and Anthropic Messages ('tool' or 'json_schema').
+    /// Structured output mode for Chat Completions, Together, and Anthropic Messages ('tool' or 'json_schema').
     #[arg(long)]
     output_mode: Option<String>,
 

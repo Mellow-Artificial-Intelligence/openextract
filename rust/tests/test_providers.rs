@@ -86,6 +86,13 @@ async fn test_all_general_adapter_request_contracts() {
             "cohere",
         ),
         (
+            Api::Together,
+            "together:test",
+            "/chat/completions",
+            "authorization",
+            "together",
+        ),
+        (
             Api::Bedrock,
             "bedrock:test",
             "/model/test/converse",
@@ -125,7 +132,7 @@ async fn test_all_general_adapter_request_contracts() {
             if let Some(instr) = instructions {
                 assert!(body.to_string().contains(instr));
             }
-            if api == Api::Cohere {
+            if api == Api::Cohere || api == Api::Together {
                 assert!(
                     body["messages"][body["messages"].as_array().unwrap().len() - 1]["content"][0]
                         ["text"]
@@ -133,6 +140,11 @@ async fn test_all_general_adapter_request_contracts() {
                         .unwrap()
                         .contains("JSON")
                 );
+            }
+            if api == Api::Together {
+                assert!(body.get("tools").is_none());
+                assert_eq!(body["response_format"]["type"], "json_schema");
+                assert_eq!(body["response_format"]["json_schema"]["strict"], true);
             }
         }
     }
@@ -182,6 +194,18 @@ async fn test_media_encoding_across_general_adapters() {
             "cohere",
             "image/png",
             json!({"type": "image_url", "image_url": {"url": PNG_URI}}),
+        ),
+        (
+            Api::Together,
+            "together",
+            "image/png",
+            json!({"type": "image_url", "image_url": {"url": PNG_URI}}),
+        ),
+        (
+            Api::Together,
+            "together",
+            "audio/wav",
+            json!({"type": "input_audio", "input_audio": {"format": "wav", "data": PNG_B64}}),
         ),
         (
             Api::Anthropic,
@@ -268,6 +292,7 @@ async fn test_unsupported_media_and_settings_rejected_before_request() {
         Api::Gemini,
         Api::Ollama,
         Api::Cohere,
+        Api::Together,
         Api::Bedrock,
     ] {
         let err = extract_with_options::<Invoice>(
@@ -799,6 +824,21 @@ async fn test_refusals_incomplete_thoughts_and_chat_natural_stop() {
             None,
             json!({"finish_reason": "MAX_TOKENS", "message": {"content": []}}),
         ),
+        (
+            Api::Together,
+            None,
+            json!({"choices": [{"finish_reason": "length", "message": {"content": "{}"}}]}),
+        ),
+        (
+            Api::Together,
+            None,
+            json!({"choices": [{"finish_reason": "eos", "message": {"content": null}}]}),
+        ),
+        (
+            Api::Together,
+            Some(OutputMode::Tool),
+            json!({"choices": [{"finish_reason": "length", "message": {"tool_calls": []}}]}),
+        ),
     ];
 
     for (api, mode, payload) in flawed {
@@ -854,4 +894,50 @@ async fn test_refusals_incomplete_thoughts_and_chat_natural_stop() {
         .await
         .unwrap();
     assert_eq!(inv.total, 42.0);
+
+    // Together accepts eos as a completed JSON Schema response.
+    let server = MockServer::start().await;
+    mount_json(&server, 200, output("together", None)).await;
+    let inv: Invoice = extract(
+        configured(&server, "together:Qwen/Qwen3.5-9B"),
+        b"text".as_slice(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(inv.total, 42.0);
+    let bodies = recorded_bodies(&server).await;
+    assert_eq!(bodies[0]["model"], "Qwen/Qwen3.5-9B");
+    assert!(
+        bodies[0]["messages"][0]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("schema")
+    );
+}
+
+#[tokio::test]
+async fn test_together_tool_mode_and_unsupported_media() {
+    let server = MockServer::start().await;
+    mount_json(&server, 200, output("together-tool", None)).await;
+    let model = configured(&server, "together:test").with_output_mode(OutputMode::Tool);
+    let inv: Invoice = extract(model, b"text".as_slice(), None).await.unwrap();
+    assert_eq!(inv.total, 42.0);
+    let bodies = recorded_bodies(&server).await;
+    assert_eq!(bodies[0]["tools"][0]["function"]["name"], "extract");
+    assert!(bodies[0].get("response_format").is_none());
+
+    for media in ["application/pdf", "audio/mpeg", "video/mp4"] {
+        let err = extract_with_options::<Invoice>(
+            custom(&server, Api::Together),
+            b"file".as_slice(),
+            ExtractOptions::new().with_media_type(media),
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("together adapter does not support")
+        );
+    }
 }
