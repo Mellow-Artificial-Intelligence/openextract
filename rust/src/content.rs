@@ -202,9 +202,9 @@ fn build_content(
     name: &str,
     header: Option<&str>,
 ) -> Result<Content> {
-    let (explicit_type, explicit_charset) = split_media_type(media_type);
+    let (_, explicit_charset) = split_media_type(media_type);
     let (_, header_charset) = split_media_type(header);
-    let resolved = explicit_type
+    let resolved = media_type
         .map(str::to_string)
         .or_else(|| type_from_name(name))
         .or_else(|| header_media(header))
@@ -216,7 +216,7 @@ fn build_content(
         })?;
     Ok(Content {
         data,
-        media_type: resolved,
+        media_type: media_type_essence(&resolved),
         charset: explicit_charset.or(header_charset).map(str::to_string),
     })
 }
@@ -238,8 +238,21 @@ fn split_media_type(value: Option<&str>) -> (Option<&str>, Option<&str>) {
     (media, charset)
 }
 
+/// Return the lowercase type/subtype used to classify a media type.
+///
+/// RFC 9110 media types are case-insensitive. Parameters such as `charset`
+/// do not change the type, so they are dropped before classification.
+fn media_type_essence(media_type: &str) -> String {
+    media_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
+}
+
 fn header_media(header: Option<&str>) -> Option<String> {
-    let media = split_media_type(header).0?.to_ascii_lowercase();
+    let media = media_type_essence(header?);
     if GENERIC_TYPES.contains(&media.as_str()) {
         None
     } else {
