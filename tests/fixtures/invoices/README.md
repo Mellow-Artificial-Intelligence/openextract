@@ -30,6 +30,8 @@ Running tests requires no rendering, OCR, or PDF-generation dependencies. Offlin
 tests check the frozen bytes against the manifest and validate expected invoice
 data and totals. Live tests submit these files to providers and compare every
 returned field, including line-item order, with the expected invoice.
+[`EVAL.md`](EVAL.md) documents the opt-in field-level eval recipe that scores
+the same fixtures.
 
 When replacing a fixture, visually review every page and verify its structural
 properties again, then update its checksum, metadata, and expected invoice as

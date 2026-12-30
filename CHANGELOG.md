@@ -14,6 +14,9 @@ timing when that is known.
   HTTP. Chat Completions `json_schema` is not used, because that endpoint
   accepts only `text` and `json_object`. Text and PNG, JPEG, GIF, and WebP
   images are encoded; PDFs and other files are rejected locally.
+- An opt-in invoice extraction eval (`scripts/eval_invoices.py`) scores the
+  frozen fixtures field by field using the existing live harness models.
+  Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
 - Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
   MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
   whose base64 encoding is 25 MB or larger, matching the Converse
@@ -54,7 +57,7 @@ timing when that is known.
   and Bedrock document support can land without another emergency bump.
   `package_bytes` includes METADATA, which embeds the README.
 - The wheel size cap is 42,000 bytes. DeepSeek plus the Bedrock video adapter
-  measure 40,172 bytes.
+  measure 40,204 bytes.
 - `extract_async` reads local files in a worker thread, so a slow disk read
   does not block the event loop. Missing files and other read errors still
   raise the same exceptions as `extract`. Cancelling the call while a file is
