@@ -190,6 +190,12 @@ openextract -m mistral:mistral-ocr-latest \
   --settings '{"pages":[0,1]}' \
   -f vendor:string -f total:number \
   scanned-invoice.pdf
+
+# Mistral OCR also accepts JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP
+openextract -m mistral:mistral-ocr-latest \
+  --api mistral-ocr \
+  -f vendor:string -f total:number \
+  receipt.png
 ```
 
 ## Rust Library Usage
