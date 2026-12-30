@@ -85,6 +85,21 @@ uv run --env-file .env pytest --live -m live --no-cov -k "openrouter_gemini and 
 Without `--live` these cases are skipped even when credentials are present. With it,
 a missing key fails the selected case and names the variable to set.
 
+## Invoice extraction eval
+
+[`tests/fixtures/invoices/EVAL.md`](tests/fixtures/invoices/EVAL.md) is the
+copy-pasteable recipe that scores those same seven invoices field by field
+(`exact` / `mismatch` / `missing` / `type_invalid`). It reuses the live harness
+models and fixtures. Default `pytest` does not run it.
+
+```bash
+uv run --env-file .env python scripts/eval_invoices.py --live --output /tmp/invoice-eval.json
+```
+
+The write-up records models, fixtures, and how to date a snapshot. One run is
+not a universal accuracy claim, and this repository does not publish invented
+scores.
+
 ## Releases
 
 Bump `version` in `pyproject.toml` and `rust/Cargo.toml` to the same value. Rust CI

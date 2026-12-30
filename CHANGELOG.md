@@ -9,6 +9,9 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- An opt-in invoice extraction eval (`scripts/eval_invoices.py`) scores the
+  frozen fixtures field by field using the existing live harness models.
+  Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io
