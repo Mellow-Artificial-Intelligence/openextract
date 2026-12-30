@@ -24,6 +24,10 @@ timing when that is known.
   stay on the manual `exclude-newer` embargo.
 
 ### Changed
+- `extract_async` reads local files in a worker thread, so a slow disk read
+  does not block the event loop. Missing files and other read errors still
+  raise the same exceptions as `extract`. Cancelling the call while a file is
+  being read raises `CancelledError` without waiting for the read to finish.
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
 
