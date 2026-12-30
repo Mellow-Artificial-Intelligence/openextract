@@ -1,6 +1,7 @@
 """Actionable error messages that never dump response bodies, model output, or credentials."""
 
 import json
+import re
 from collections.abc import Iterable
 from typing import Any, NamedTuple
 
@@ -10,6 +11,26 @@ from pydantic import ValidationError
 from .exceptions import ModelError
 
 _MAX_VALIDATION_DETAILS = 5
+_MAX_GEMINI_CATEGORIES = 5
+# Gemini enums are short uppercase tokens; anything else may be document text.
+_GEMINI_TOKEN = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
+_GEMINI_CONTENT_STOPS = (
+    "SAFETY",
+    "PROHIBITED_CONTENT",
+    "BLOCKLIST",
+    "SPII",
+    "RECITATION",
+    "IMAGE_SAFETY",
+    "IMAGE_PROHIBITED_CONTENT",
+    "IMAGE_RECITATION",
+    "JAILBREAK",
+    "MODEL_ARMOR",
+    "ESCALATION",
+)
+_INVALID_RESPONSE_NEXT_STEP = (
+    "Check that Model(api=...) and Model(base_url=...) match the provider. "
+    "Use a model that supports the requested schema and input, and check output token limits."
+)
 # Validator messages and invalid union tags can embed raw input values.
 _PRIVATE_VALIDATION_MESSAGES = {
     "value_error": "Value did not satisfy a schema validator.",
@@ -61,10 +82,73 @@ def invalid_response_message(error: Exception, *, context: str = "model response
         detail = "The provider returned an unexpected response structure."
     else:
         detail = str(error)
+    return f"Invalid {context}: {detail}\nNext step: {_invalid_next_step(detail)}"
+
+
+def gemini_stop_detail(payload: dict[str, Any]) -> str | None:
+    """Return a content-free reason when Gemini blocked the prompt or stopped early."""
+    feedback = payload.get("promptFeedback")
+    if isinstance(feedback, dict) and (reason := _gemini_token(feedback.get("blockReason"))):
+        return _gemini_reason_message("blocked the prompt", reason, feedback)
+    candidates = payload.get("candidates")
+    if candidates is None or candidates == []:
+        return "Gemini returned no candidates."
+    if not isinstance(candidates, list) or not isinstance(candidates[0], dict):
+        return None
+    candidate = candidates[0]
+    finish = candidate.get("finishReason")
+    if finish == "STOP":
+        return None
+    reason = _gemini_token(finish) or "unspecified"
+    return _gemini_reason_message("stopped generation", reason, candidate)
+
+
+def _gemini_reason_message(action: str, reason: str, container: dict[str, Any]) -> str:
+    categories = _gemini_blocked_categories(container)
+    extra = f"; categories: {', '.join(categories)}" if categories else ""
+    return f"Gemini {action} ({reason}{extra})."
+
+
+def _gemini_blocked_categories(container: dict[str, Any]) -> list[str]:
+    ratings = container.get("safetyRatings")
+    if not isinstance(ratings, list):
+        return []
+    categories: list[str] = []
+    for rating in ratings:
+        if not isinstance(rating, dict) or rating.get("blocked") is not True:
+            continue
+        if category := _gemini_token(rating.get("category")):
+            categories.append(category)
+        if len(categories) == _MAX_GEMINI_CATEGORIES:
+            break
+    return categories
+
+
+def _gemini_token(value: object) -> str | None:
+    return value if isinstance(value, str) and _GEMINI_TOKEN.fullmatch(value) else None
+
+
+def _invalid_next_step(detail: str) -> str:
+    if detail.startswith("Gemini blocked the prompt"):
+        return "Revise the source or instructions so the prompt meets the provider's safety policy."
+    if detail.startswith("Gemini returned no candidates"):
+        return "Check the source and Gemini prompt feedback; the provider returned no candidates."
+    if not detail.startswith("Gemini stopped generation"):
+        return _INVALID_RESPONSE_NEXT_STEP
+    if "(MAX_TOKENS" in detail or "(CONTINUATION" in detail:
+        return "Increase maxOutputTokens in Model(settings=...), or simplify the schema."
+    if any(f"({token}" in detail for token in _GEMINI_CONTENT_STOPS):
+        return (
+            "Revise the source or instructions so the output meets the provider's content policy."
+        )
+    if "(MALFORMED_FUNCTION_CALL" in detail or "(MALFORMED_RESPONSE" in detail:
+        return (
+            "Simplify the extraction schema or retry with a model that supports "
+            "the requested output."
+        )
     return (
-        f"Invalid {context}: {detail}\n"
-        "Next step: Check that Model(api=...) and Model(base_url=...) match the provider. "
-        "Use a model that supports the requested schema and input, and check output token limits."
+        "Retry with a simpler schema or different Model(settings=...), "
+        "or inspect the Gemini finish reason."
     )
 
 

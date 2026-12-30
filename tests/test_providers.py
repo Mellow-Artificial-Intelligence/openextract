@@ -368,6 +368,7 @@ def test_open_dictionaries_need_tool_output(provider):
         ),
         ("gemini", {"promptFeedback": {"blockReason": "SAFETY"}}),
         ("gemini", {"candidates": [{"finishReason": "MAX_TOKENS"}]}),
+        ("gemini", {"candidates": []}),
         ("ollama", output("ollama") | {"done": False}),
         ("ollama", output("ollama") | {"done_reason": "length"}),
         ("cohere", output("cohere") | {"finish_reason": "MAX_TOKENS"}),
@@ -397,6 +398,132 @@ def test_gemini_thoughts_are_not_read_as_output(provider):
     payload["candidates"][0]["content"]["parts"].insert(0, {"thought": True, "text": "private"})
     provider.reply(payload)
     assert extract(Invoice, configured("google:test"), b"text").total == 42
+
+
+@pytest.mark.parametrize(
+    "payload,detail,hint",
+    [
+        (
+            {
+                "promptFeedback": {
+                    "blockReason": "SAFETY",
+                    "blockReasonMessage": "Invoice SECRET-DOC total 999",
+                    "safetyRatings": [
+                        {"category": "HARM_CATEGORY_HATE_SPEECH", "blocked": True},
+                        {"category": "HARM_CATEGORY_HARASSMENT", "blocked": False},
+                        {"category": "not a token", "blocked": True},
+                        "skip",
+                    ],
+                },
+                "candidates": [{"content": {"parts": [{"text": "SECRET-DOC"}]}}],
+            },
+            "Gemini blocked the prompt (SAFETY; categories: HARM_CATEGORY_HATE_SPEECH).",
+            "prompt meets the provider's safety policy",
+        ),
+        (
+            {
+                "candidates": [
+                    {
+                        "finishReason": "MAX_TOKENS",
+                        "finishMessage": "truncated SECRET-DOC",
+                        "content": {"parts": [{"text": '{"total": 1'}]},
+                    }
+                ]
+            },
+            "Gemini stopped generation (MAX_TOKENS).",
+            "Increase maxOutputTokens",
+        ),
+        (
+            {
+                "candidates": [
+                    {
+                        "finishReason": "SAFETY",
+                        "safetyRatings": [
+                            {"category": f"HARM_CATEGORY_{index}", "blocked": True}
+                            for index in range(6)
+                        ],
+                        "content": {"parts": [{"text": "SECRET-DOC"}]},
+                    }
+                ]
+            },
+            "Gemini stopped generation (SAFETY; categories: HARM_CATEGORY_0, "
+            "HARM_CATEGORY_1, HARM_CATEGORY_2, HARM_CATEGORY_3, HARM_CATEGORY_4).",
+            "output meets the provider's content policy",
+        ),
+        (
+            {"candidates": [{"finishReason": "MALFORMED_FUNCTION_CALL"}]},
+            "Gemini stopped generation (MALFORMED_FUNCTION_CALL).",
+            "Simplify the extraction schema",
+        ),
+        (
+            {"candidates": [{"finishReason": "CONTINUATION"}]},
+            "Gemini stopped generation (CONTINUATION).",
+            "Increase maxOutputTokens",
+        ),
+        (
+            {"candidates": [{"finishReason": "OTHER"}]},
+            "Gemini stopped generation (OTHER).",
+            "inspect the Gemini finish reason",
+        ),
+        (
+            {"candidates": [{"finishReason": "SECRET-DOC leaked"}]},
+            "Gemini stopped generation (unspecified).",
+            "inspect the Gemini finish reason",
+        ),
+        (
+            {"candidates": [{"content": {"parts": [{"text": "SECRET-DOC"}]}}]},
+            "Gemini stopped generation (unspecified).",
+            "inspect the Gemini finish reason",
+        ),
+        (
+            {
+                "promptFeedback": {"blockReason": "SECRET-DOC"},
+                "candidates": [],
+            },
+            "Gemini returned no candidates.",
+            "returned no candidates",
+        ),
+        (
+            {"promptFeedback": "SECRET-DOC"},
+            "Gemini returned no candidates.",
+            "returned no candidates",
+        ),
+        (
+            {
+                "candidates": [
+                    {
+                        "finishReason": "RECITATION",
+                        "safetyRatings": {"category": "SECRET-DOC"},
+                    }
+                ]
+            },
+            "Gemini stopped generation (RECITATION).",
+            "output meets the provider's content policy",
+        ),
+        (
+            {"candidates": [{"finishReason": 12}]},
+            "Gemini stopped generation (unspecified).",
+            "inspect the Gemini finish reason",
+        ),
+    ],
+)
+def test_gemini_blocked_or_incomplete_output_names_the_reason(provider, payload, detail, hint):
+    provider.reply(payload)
+    with pytest.raises(SchemaValidationError) as error:
+        extract(Invoice, configured("google:test", validation_retries=1), b"SECRET-DOC")
+    message = str(error.value)
+    assert detail in message
+    assert hint in message
+    assert "SECRET-DOC" not in message
+    assert "999" not in message
+    assert len(provider.requests) == 1
+
+
+def test_gemini_malformed_candidates_stay_an_unexpected_structure(provider):
+    provider.reply({"candidates": "SECRET-DOC"})
+    with pytest.raises(SchemaValidationError, match="unexpected response structure") as error:
+        extract(Invoice, configured("google:test"), b"SECRET-DOC")
+    assert "SECRET-DOC" not in str(error.value)
 
 
 def test_empty_object_output_is_valid(provider):

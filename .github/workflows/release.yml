@@ -75,6 +75,20 @@ jobs:
             exit 1
           fi
 
+      # Check this before wait, build, PyPI, or the GitHub release. A missing
+      # token used to fail only in the crate job, after those publishes.
+      - name: Require crates.io token before publishing
+        if: steps.check_release.outputs.publish == 'true'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Test presence only. Do not print the token or its length.
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "::error title=Missing CARGO_REGISTRY_TOKEN::PyPI was not published and the GitHub release was not created. Add a crates.io API token that can publish a new crate as the CARGO_REGISTRY_TOKEN repository secret, then re-run this workflow."
+            exit 1
+          fi
+
   wait-python:
     name: Wait for CI
     needs: prepare
@@ -179,6 +193,17 @@ jobs:
       contents: write
       id-token: write
     steps:
+      - name: Require crates.io token
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          # Test presence only. Do not print the token or its length.
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "::error title=Missing CARGO_REGISTRY_TOKEN::PyPI was not published and the GitHub release was not created. Add a crates.io API token that can publish a new crate as the CARGO_REGISTRY_TOKEN repository secret, then re-run this workflow."
+            exit 1
+          fi
+
       - name: Require Python build artifact
         env:
           ARTIFACT_ID: ${{ needs.build-python.outputs.artifact-id }}
@@ -223,8 +248,9 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
           set -euo pipefail
+          # Test presence only. Do not print the token or its length.
           if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
-            echo "::error title=Missing CARGO_REGISTRY_TOKEN::The openextract crate was not published. Add a crates.io API token that can publish a new crate as the CARGO_REGISTRY_TOKEN repository secret, then re-run the failed jobs. Re-running the whole workflow will not retry this publish, because the version is already on PyPI. The PyPI publish and GitHub release were not blocked."
+            echo "::error title=Missing CARGO_REGISTRY_TOKEN::The openextract crate was not published. Add a crates.io API token that can publish a new crate as the CARGO_REGISTRY_TOKEN repository secret, then re-run the failed jobs."
             exit 1
           fi
 
