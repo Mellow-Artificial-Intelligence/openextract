@@ -1,5 +1,6 @@
 """Read a source into bytes and a media type."""
 
+import asyncio
 import base64
 import codecs
 import mimetypes
@@ -58,14 +59,10 @@ _BOMS = (
 _CHARSET_ALIASES = {
     "utf-16": "utf-16-le",
     "utf16": "utf-16-le",
-    "utf-16le": "utf-16-le",
-    "utf-16be": "utf-16-be",
     "utf-32": "utf-32-le",
     "utf32": "utf-32-le",
 }
-_DECODE_HINT = (
-    "Next step: Convert the source to UTF-8, or pass media_type with the correct charset."
-)
+_DECODE_HINT = "Next step: Convert the source to UTF-8 or pass the correct media_type charset."
 # HTTPX applies this to each connect, read, write, or pool wait, not to the
 # download as a whole. A peer that keeps sending data can otherwise run forever.
 _URL_TIMEOUT_SECONDS = 30.0
@@ -121,9 +118,6 @@ def load(source: Source, media_type: str | None) -> Content:
     larger than ``MAX_DOWNLOAD_BYTES`` (50 MiB) are rejected. Each network wait
     times out after 30 seconds, and the whole download must finish within 30
     seconds.
-
-    Text uses a BOM, then a declared charset, then UTF-8. Undecodable text
-    raises ``ValueError``.
     """
     if _is_url(source):
         with _fetch_errors():
@@ -134,16 +128,27 @@ def load(source: Source, media_type: str | None) -> Content:
     if isinstance(source, str):
         return _content(source.encode(), media_type or "text/plain")
     path = os.fspath(source)
-    return _content(Path(path).read_bytes(), media_type, name=path)
+    return _content(_read_path(path), media_type, name=path)
 
 
 async def load_async(source: Source, media_type: str | None) -> Content:
-    """Like :func:`load`, fetching URLs without blocking. Local files are read synchronously."""
-    if not _is_url(source):
-        return load(source, media_type)
-    with _fetch_errors():
-        data, final, header = await _fetch_async(source, MAX_DOWNLOAD_BYTES)
-    return _content(data, media_type, name=final.path, header=header)
+    """Like :func:`load`, fetching URLs and reading local files without blocking."""
+    if _is_url(source):
+        with _fetch_errors():
+            data, final, header = await _fetch_async(source, MAX_DOWNLOAD_BYTES)
+        return _content(data, media_type, name=final.path, header=header)
+    if isinstance(source, bytes):
+        return _content(source, media_type)
+    if isinstance(source, str):
+        return _content(source.encode(), media_type or "text/plain")
+    path = os.fspath(source)
+    data = await asyncio.to_thread(_read_path, path)
+    return _content(data, media_type, name=path)
+
+
+def _read_path(path: str) -> bytes:
+    """Read a local file. ``load_async`` runs this in a worker thread."""
+    return Path(path).read_bytes()
 
 
 def _is_url(source: Source) -> TypeGuard[str]:
@@ -262,18 +267,14 @@ def _default_port(url: httpx.URL) -> int:
     return 80
 
 
-def _split_media_type(value: str | None) -> tuple[str | None, str | None]:
-    if value is None:
-        return None, None
-    media, _, rest = value.partition(";")
-    media = media.strip() or None
-    charset = None
-    for parameter in rest.split(";"):
+def _declared_charset(value: str | None) -> str | None:
+    if not value:
+        return None
+    for parameter in value.split(";")[1:]:
         key, separator, raw = parameter.partition("=")
         if separator and key.strip().lower() == "charset":
-            charset = raw.strip().strip("\"'") or None
-            break
-    return media, charset
+            return raw.strip().strip("\"'") or None
+    return None
 
 
 def _media_type_essence(media_type: str) -> str:
@@ -369,8 +370,8 @@ def _content(
     data: bytes, media_type: str | None, *, name: str = "", header: str | None = None
 ) -> Content:
     """Prefer the explicit type, then the file extension, the header, and the leading bytes."""
-    _, explicit_charset = _split_media_type(media_type)
-    _, header_charset = _split_media_type(header)
+    explicit_charset = _declared_charset(media_type)
+    header_charset = _declared_charset(header)
     resolved = media_type or _type_from_name(name) or _header_media(header) or _sniff(data)
     if resolved is None:
         raise ValueError("Could not infer the media type; pass media_type explicitly.")
@@ -421,7 +422,7 @@ def _decode_text(data: bytes, charset: str | None) -> str:
     try:
         text = data.decode(encoding)
     except UnicodeDecodeError:
-        raise ValueError(f"Could not decode text as {encoding}.\n{_DECODE_HINT}") from None
+        raise ValueError(f"Could not decode as {encoding}.\n{_DECODE_HINT}") from None
     if text.startswith("\ufeff"):
         return text[1:]
     return text

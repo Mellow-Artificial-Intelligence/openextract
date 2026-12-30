@@ -64,7 +64,7 @@ def extract[T: BaseModel](
     Text defaults to ``text/plain``. For files, URLs, and bytes, the media type
     is inferred from the name, URL headers, or content; ``media_type`` overrides it.
     Type and subtype matching ignores case, surrounding space, and parameters
-    such as ``charset``. Text bytes use a BOM, then a declared charset, then UTF-8.
+    such as ``charset``.
 
     With OpenRouter Extractions, ``include_metadata=True`` returns an
     ``ExtractionResult`` with the validated data and provider metadata.
@@ -122,7 +122,10 @@ async def extract_async[T: BaseModel](
     client: httpx.AsyncClient | None = None,
     include_metadata: bool = False,
 ) -> T | ExtractionResult[T]:
-    """Async version of :func:`extract`."""
+    """Async version of :func:`extract`.
+
+    Local files are read, and source URLs are fetched, without blocking the event loop.
+    """
     resolved = resolve(model)
     build_request, parse_response = _adapter(resolved, include_metadata)
     content = await load_async(source, media_type)
