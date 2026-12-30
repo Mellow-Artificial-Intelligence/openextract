@@ -46,6 +46,46 @@ async fn test_validation_retry_sends_sanitized_feedback_and_recovers() {
 }
 
 #[tokio::test]
+async fn test_validation_retry_reuses_the_encoded_document_and_schema() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(output("responses", Some(json!({"total": "bad"})))),
+        )
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(output("responses", None)))
+        .mount(&server)
+        .await;
+
+    let model = configured(&server, "openai:test").with_validation_retries(1);
+    let res: Invoice = extract(model, b"%PDF-1.7 fake".as_slice(), None)
+        .await
+        .unwrap();
+    assert_eq!(res.total, 42.0);
+
+    let bodies = recorded_bodies(&server).await;
+    assert_eq!(bodies.len(), 2);
+    assert_eq!(
+        bodies[0]["input"][0]["content"][1]["file_data"],
+        bodies[1]["input"][0]["content"][1]["file_data"]
+    );
+    assert_eq!(
+        bodies[0]["text"]["format"]["schema"],
+        bodies[1]["text"]["format"]["schema"]
+    );
+    assert!(
+        bodies[1]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("Correct these output validation errors")
+    );
+}
+
+#[tokio::test]
 async fn test_validation_diagnostics_bounded_and_nested_without_raw_values() {
     #[derive(Debug, Serialize, Deserialize, JsonSchema)]
     struct Item {
