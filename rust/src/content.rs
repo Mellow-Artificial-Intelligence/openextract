@@ -228,7 +228,20 @@ fn build_content(
                 "Could not infer the media type; pass media_type explicitly.".to_string(),
             )
         })?;
-    Ok(Content::new(data, resolved))
+    Ok(Content::new(data, media_type_essence(&resolved)))
+}
+
+/// Return the lowercase type/subtype used to classify a media type.
+///
+/// RFC 9110 media types are case-insensitive. Parameters such as `charset`
+/// do not change the type, so they are dropped before classification.
+fn media_type_essence(media_type: &str) -> String {
+    media_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
 }
 
 fn type_from_name(name: &str) -> Option<String> {
@@ -304,13 +317,7 @@ async fn load_url(url: &str, media_type: Option<&str>, max_bytes: u64) -> Result
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .map(|v| {
-            v.split(';')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_ascii_lowercase()
-        })
+        .map(media_type_essence)
         .filter(|h| !GENERIC_TYPES.contains(&h.as_str()));
     let bytes = read_capped_body(response, max_bytes).await?;
     build_content(bytes, media_type, &final_path, header_type.as_deref())

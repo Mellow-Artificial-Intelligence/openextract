@@ -9,6 +9,8 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- The README documents which adapters encode which input formats. A test fails
+  when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io
@@ -22,6 +24,12 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- A weekly Dependency audit workflow scans the locked Rust and Python graphs
+  for known security advisories. Dependabot also opens grouped weekly pull
+  requests for Cargo updates under `rust/`.
+- Python CI runs the offline test suite against the minimum `httpx` and
+  `pydantic` versions declared in `pyproject.toml`, on Python 3.12 and 3.13.
+  The job reads those floors from the package metadata.
 
 ### Changed
 - Validation retries reuse the loaded source encoding and adapted request schema
@@ -29,8 +37,30 @@ timing when that is known.
   is dropped when the extraction finishes.
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
+- The release workflow now requires the `CARGO_REGISTRY_TOKEN` repository
+  secret before publishing to PyPI or creating the GitHub release. A missing
+  crates.io credential fails the run without publishing.
+
+### Fixed
+- Explicit `media_type` values are classified by the lowercase type and subtype.
+  Case, surrounding space, and parameters such as `charset` no longer make a
+  supported type look unsupported. The Python library and the Rust crate apply
+  the same rule.
+- Gemini prompt blocks and early generation stops now report `blockReason` or
+  `finishReason`, plus any blocked safety categories, in both the Python library
+  and the Rust crate. These failures still fail immediately without a validation
+  retry. Error messages omit candidate text, finish messages, and other document
+  content.
 
 ### Security
+- Python source-URL downloads must finish within 30 seconds. HTTPX's 30 second
+  timeout still applies to each connect, read, write, and pool wait, and a
+  separate deadline now covers the whole download, including redirects. A
+  server that sends data slowly can no longer keep the download open
+  indefinitely. The error is `ExtractionError` and does not include the URL.
+- Locked `serde`, `serde_core`, and `serde_derive` move from yanked 1.0.229 to
+  1.0.230. The yank is not a RustSec advisory. Manifest constraints are
+  unchanged.
 - Python source-URL downloads match the Rust port. The body is streamed and
   capped at 50 MiB, including when `Content-Length` is missing or smaller than
   the body. A declared length above the cap is rejected before the body is

@@ -20,6 +20,8 @@ pub struct ExtractOptions<'a> {
     /// Optional guidance for this extraction call.
     pub instructions: Option<&'a str>,
     /// Override media type detection (e.g. `"application/pdf"`, `"audio/mpeg"`).
+    /// Type and subtype matching ignores case, surrounding space, and parameters
+    /// such as `charset`.
     pub media_type: Option<&'a str>,
     /// Caller-owned `reqwest::Client` for model requests (source URLs are always fetched separately).
     pub client: Option<&'a reqwest::Client>,

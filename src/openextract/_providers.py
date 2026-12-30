@@ -7,6 +7,7 @@ from urllib.parse import quote
 from pydantic import BaseModel
 
 from ._content import DOCUMENT_EXTENSIONS, PROMPT, Content
+from ._diagnostics import gemini_stop_detail
 from ._schemas import Schema, anthropic_json, openai_strict
 from .models import ResolvedModel, merge_settings
 
@@ -248,10 +249,9 @@ def _build_gemini(
 
 
 def _read_gemini(payload: dict[str, Any]) -> Any:
-    candidate = payload["candidates"][0]
-    if candidate["finishReason"] != "STOP":
-        raise ValueError("The model response was blocked or incomplete.")
-    parts = candidate["content"]["parts"]
+    if detail := gemini_stop_detail(payload):
+        raise ValueError(detail)
+    parts = payload["candidates"][0]["content"]["parts"]
     return "".join(part["text"] for part in parts if "text" in part and not part.get("thought"))
 
 

@@ -7,6 +7,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Map, Value, json};
 
 use crate::content::{Content, DOCUMENT_EXTENSIONS, PROMPT, document_extension};
+use crate::diagnostics::gemini_stop_detail;
 use crate::error::{Error, Result};
 use crate::models::{Api, OutputMode, ResolvedModel, merge_settings};
 use crate::schemas::{anthropic_json, openai_strict};
@@ -610,15 +611,15 @@ fn build_gemini(
 }
 
 fn read_gemini(payload: &Map<String, Value>) -> std::result::Result<RawOutput, String> {
+    if let Some(detail) = gemini_stop_detail(payload) {
+        return Err(detail);
+    }
     let candidate = payload
         .get("candidates")
         .and_then(Value::as_array)
         .and_then(|arr| arr.first())
         .and_then(Value::as_object)
         .ok_or_else(|| "The provider returned an unexpected response structure.".to_string())?;
-    if candidate.get("finishReason").and_then(Value::as_str) != Some("STOP") {
-        return Err("The model response was blocked or incomplete.".to_string());
-    }
     let parts = candidate
         .get("content")
         .and_then(|c| c.get("parts"))
