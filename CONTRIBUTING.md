@@ -108,13 +108,20 @@ git push origin vX.Y.Z
 
 `.github/workflows/release.yml` runs on that tag. The tag name must match `version`
 in `pyproject.toml` and `rust/Cargo.toml`, and the tagged commit must be on `main`.
-The workflow waits until the CI workflow for that commit has passed, then publishes
-the Python package to PyPI and creates the GitHub release. After the Rust workflow
-for that commit has passed, it publishes the `openextract` crate with
-`cargo publish --locked` and attaches prebuilt CLI archives and `SHA256SUMS`. The
-targets are `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl`,
-`x86_64-apple-darwin`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`. Linux
-archives are static musl binaries. The Windows archive is built with the static CRT.
+The workflow waits until the CI workflow for that commit has passed, then builds
+the Python distributions in a job that only has contents read access. A later
+job downloads those files, checks the SHA-256 digest, and signs build provenance
+for the wheel and source distribution. The publishing job downloads the same
+artifact ID, checks the digest again, publishes to PyPI, and creates the GitHub
+release. After the Rust workflow for that commit has passed, it publishes the
+`openextract` crate with `cargo publish --locked`. CLI archives are built in
+jobs that only have contents read access. Another job downloads those archives
+and signs their provenance, then a later upload job attaches them with
+`SHA256SUMS`.
+The targets are `x86_64-unknown-linux-musl`,
+`aarch64-unknown-linux-musl`, `x86_64-apple-darwin`, `aarch64-apple-darwin`, and
+`x86_64-pc-windows-msvc`. Linux archives are static musl binaries. The Windows
+archive is built with the static CRT.
 
 Do not push the tag before the version bump is on `main`. Pushing `v<version>` is
 what starts the release. PyPI trusted publishing is already configured for this
@@ -130,7 +137,8 @@ the workflow.
 Check the finished release on PyPI, at
 `https://crates.io/crates/openextract/<version>`, and on the GitHub release
 `v<version>` (five archives and `SHA256SUMS`). `sha256sum --ignore-missing -c SHA256SUMS`
-checks the archives you downloaded.
+checks the archives you downloaded. Verify build provenance for the Python
+distributions and CLI archives with the commands in [SECURITY.md](SECURITY.md).
 
 ## Dependencies
 
