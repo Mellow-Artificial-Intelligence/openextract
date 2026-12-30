@@ -12,6 +12,9 @@ timing when that is known.
 - Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
   for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
   are sent as `image_url`; PDFs still use `document_url`.
+- An opt-in invoice extraction eval (`scripts/eval_invoices.py`) scores the
+  frozen fixtures field by field using the existing live harness models.
+  Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
 - Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
   MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
   whose base64 encoding is 25 MB or larger, matching the Converse
