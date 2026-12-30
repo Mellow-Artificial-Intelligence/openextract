@@ -869,10 +869,7 @@ async fn test_mistral_ocr_accepts_supported_image_formats() {
 
         let bodies = recorded_bodies(&server).await;
         assert_eq!(bodies.len(), 1, "{media_type}");
-        let content = Content {
-            data: data.to_vec(),
-            media_type: media_type.to_string(),
-        };
+        let content = Content::new(data.to_vec(), *media_type);
         assert_eq!(
             bodies[0]["document"],
             json!({"type": "image_url", "image_url": content.data_uri()}),
