@@ -14,6 +14,12 @@ timing when that is known.
   whose base64 encoding is 25 MB or larger, matching the Converse
   [`VideoSource`](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoSource.html)
   limit. Python now types `.3gp` and `.3gpp` files as `video/3gpp`.
+- Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
+  uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
+  reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
+  locally. The key is read from `TOGETHER_API_KEY`.
+- The installed-package size cap is 112,000 bytes. `main` measures 107,235
+  bytes; this provider lands at about 110,000.
 - The README documents which adapters encode which input formats. A test fails
   when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site
@@ -60,6 +66,10 @@ timing when that is known.
   and the Rust crate. These failures still fail immediately without a validation
   retry. Error messages omit candidate text, finish messages, and other document
   content.
+- HEIC, HEIF, AVIF, and M4A files are classified from their ISO-BMFF `ftyp`
+  brands in both the Python library and the Rust crate. Those files share the
+  MP4 container, so leading-byte detection previously labeled them `video/mp4`.
+  Other `ftyp` files stay `video/mp4`.
 
 ### Security
 - After the release build jobs finish, separate jobs sign GitHub artifact

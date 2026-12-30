@@ -62,6 +62,16 @@ APIS = {
         "authorization",
         {"response_format": {"type": "json_object", "schema": SCHEMA}},
     ),
+    "together": (
+        "together",
+        "/v1/chat/completions",
+        "authorization",
+        {
+            "response_format.type": "json_schema",
+            "response_format.json_schema.strict": True,
+            "response_format.json_schema.schema.additionalProperties": False,
+        },
+    ),
     "bedrock": (
         "bedrock",
         "/model/test/converse",
@@ -114,8 +124,11 @@ async def test_request_contract(run, provider, api, instructions):
     assert {field: dig(body, field) for field in expected} == expected
     if api == "anthropic":
         assert request.headers["anthropic-version"] == "2023-06-01"
-    if api == "cohere":
+    if api in ("cohere", "together"):
         assert "JSON" in body["messages"][-1]["content"][0]["text"]
+    if api == "together":
+        assert "tools" not in body and "tool_choice" not in body
+        assert "schema" in body["messages"][-1]["content"][0]["text"]
 
 
 @pytest.mark.parametrize(
@@ -144,6 +157,12 @@ async def test_request_contract(run, provider, api, instructions):
             {"type": "input_audio", "input_audio": {"format": "wav", "data": PNG}},
         ),
         ("cohere", "image/png", {"type": "image_url", "image_url": {"url": PNG_URI}}),
+        ("together", "image/png", {"type": "image_url", "image_url": {"url": PNG_URI}}),
+        (
+            "together",
+            "audio/wav",
+            {"type": "input_audio", "input_audio": {"format": "wav", "data": PNG}},
+        ),
         (
             "anthropic",
             "image/png",
@@ -420,6 +439,23 @@ def test_open_dictionaries_need_tool_output(provider):
         ("ollama", output("ollama") | {"done": False}),
         ("ollama", output("ollama") | {"done_reason": "length"}),
         ("cohere", output("cohere") | {"finish_reason": "MAX_TOKENS"}),
+        ("together", {"choices": [{"finish_reason": "length", "message": {"content": "{}"}}]}),
+        (
+            "together",
+            {"choices": [{"finish_reason": "eos", "message": {"content": "{}", "refusal": "no"}}]},
+        ),
+        (
+            "together",
+            {
+                "choices": [
+                    {
+                        "finish_reason": "eos",
+                        "message": {"content": "{}", "tool_calls": [{"function": {"name": "x"}}]},
+                    }
+                ]
+            },
+        ),
+        ("together", {"choices": [{"finish_reason": "eos", "message": {"content": None}}]}),
     ],
 )
 def test_refusals_and_incomplete_output_raise_schema_validation_error(provider, api, payload):
