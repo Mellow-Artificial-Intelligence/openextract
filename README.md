@@ -439,7 +439,7 @@ uv run pytest
 
 Tests run offline. See [CONTRIBUTING.md](CONTRIBUTING.md) for the opt-in live
 provider checks and the release process, and [SECURITY.md](SECURITY.md) for how
-URL sources and credentials are handled.
+URL sources and credentials are handled and how to verify release artifacts.
 
 Upgrading from 1.x: install plain `openextract`, replace Pydantic AI model objects
 with `openextract.Model`, and wrap local file names in `Path(...)`, because plain
