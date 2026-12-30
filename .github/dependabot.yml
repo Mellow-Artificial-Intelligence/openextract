@@ -1,7 +1,26 @@
 version: 2
 updates:
   # Python dependencies stay on the manual uv exclude-newer embargo.
+  # Automatic uv/pip updates would bypass that cutoff.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: cargo
+    directory: /rust
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns:
+          - "*"
+        applies-to: version-updates
+      cargo-security:
+        patterns:
+          - "*"
+        applies-to: security-updates

@@ -19,10 +19,19 @@ open a public issue.
 
 We will acknowledge receipt within 48 hours and aim to provide a fix within 7 days for critical issues.
 
+## Dependency scanning
+
+The Dependency audit workflow checks `uv.lock` and `rust/Cargo.lock` for known
+advisories on pull requests, on pushes to `main`, and weekly. Python upgrades
+stay manual behind the `exclude-newer` embargo in `pyproject.toml`.
+
 ## URL inputs
 
 When `source` is an `http://` or `https://` URL, openextract downloads it with
-its own HTTPX client and a 30 second timeout. Model credentials are not sent.
+its own HTTPX client. Each connect, read, write, or pool wait times out after
+30 seconds, and the whole download, including redirects, must finish within 30
+seconds. A server that sends data slowly cannot keep the download open past
+that deadline. Model credentials are not sent.
 Downloads are capped at 50 MiB: `Content-Length` is rejected before the body is
 read, and the body is streamed so a missing or short header cannot exceed the
 cap. At most three redirects are followed, and only to the same host and port.
