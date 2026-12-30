@@ -56,6 +56,70 @@ jobs:
       - run: uv sync --dev
       - run: uv run --no-sync pytest -m "not live" --cov=openextract --cov-report=term-missing
 
+  test-minimum:
+    name: Test (minimum dependencies, Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --dev
+      - name: Install the minimum declared runtime dependencies
+        run: |
+          pins=$(python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          pins = []
+          for requirement in tomllib.loads(Path("pyproject.toml").read_text())["project"][
+              "dependencies"
+          ]:
+              name, separator, version = requirement.partition(">=")
+              if (
+                  separator != ">="
+                  or not name
+                  or not version
+                  or any(character in version for character in ",[<>=!~ ")
+              ):
+                  raise SystemExit(
+                      f"{requirement!r} must be a simple lower bound so CI can install "
+                      "the declared minimum"
+                  )
+              pins.append(f"{name}=={version}")
+          if not pins:
+              raise SystemExit("pyproject.toml declares no runtime dependencies")
+          print(" ".join(pins))
+          PY
+          )
+          echo "Installing $pins"
+          # uv pip ignores the lockfile. The frozen sync above kept the test tools.
+          uv pip install --python .venv/bin/python $pins
+          .venv/bin/python - <<'PY'
+          import importlib.metadata
+          import tomllib
+          from pathlib import Path
+
+          for requirement in tomllib.loads(Path("pyproject.toml").read_text())["project"][
+              "dependencies"
+          ]:
+              name, _, version = requirement.partition(">=")
+              installed = importlib.metadata.version(name)
+              print(f"{name} {installed} (declared minimum {version})")
+              if installed != version:
+                  raise SystemExit(f"{name} {installed} != declared minimum {version}")
+          PY
+      - run: uv run --no-sync pytest -m "not live" --cov=openextract --cov-report=term-missing
+
   package:
     name: Build and install distributions
     runs-on: ubuntu-latest
@@ -84,7 +148,7 @@ jobs:
 
   ci:
     name: CI
-    needs: [lint, test, package]
+    needs: [lint, test, test-minimum, package]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
