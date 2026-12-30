@@ -872,6 +872,7 @@ async fn test_mistral_ocr_accepts_supported_image_formats() {
         let content = Content {
             data: data.to_vec(),
             media_type: media_type.to_string(),
+            charset: None,
         };
         assert_eq!(
             bodies[0]["document"],
