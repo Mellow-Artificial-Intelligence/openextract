@@ -23,7 +23,7 @@ from openextract import Model, extract, extract_async
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests/fixtures/invoices"
-MEDIA = json.loads((FIXTURES / "manifest.json").read_text())["files"]
+MEDIA = json.loads((FIXTURES / "manifest.json").read_text(encoding="utf-8"))["files"]
 SIGNATURES = {
     "application/pdf": b"%PDF-",
     "image/png": b"\x89PNG\r\n\x1a\n",

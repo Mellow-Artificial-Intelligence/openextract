@@ -22,6 +22,8 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Python CI runs the offline test suite on `macos-latest` and `windows-latest`
+  as well as Ubuntu. Lint and the package smoke job stay on Ubuntu.
 
 ### Changed
 - Vulnerability reports go to GitHub private vulnerability reporting

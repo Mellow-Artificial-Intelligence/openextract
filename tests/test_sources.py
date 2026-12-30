@@ -45,7 +45,7 @@ def test_text_defaults_to_plain_text():
 
 async def test_string_never_reads_a_matching_local_file(run, provider, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
-    Path("invoice.txt").write_text("Private local document")
+    Path("invoice.txt").write_text("Private local document", encoding="utf-8")
     await run(Invoice, configured(), "invoice.txt")
     assert document(provider) == {"type": "input_text", "text": "invoice.txt"}
 
