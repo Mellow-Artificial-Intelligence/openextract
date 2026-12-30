@@ -28,6 +28,9 @@ timing when that is known.
   (Security, then Report a vulnerability) instead of maintainer email.
 
 ### Security
+- Release builds sign GitHub artifact attestations for the Python wheel and
+  source distribution and for each CLI archive. Users can verify a downloaded
+  file with `gh attestation verify`.
 - Python source-URL downloads match the Rust port. The body is streamed and
   capped at 50 MiB, including when `Content-Length` is missing or smaller than
   the body. A declared length above the cap is rejected before the body is

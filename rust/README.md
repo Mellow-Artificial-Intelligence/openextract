@@ -64,8 +64,15 @@ BASE="https://github.com/Mellow-Artificial-Intelligence/openextract/releases/dow
 curl -fsSLO "${BASE}/SHA256SUMS"
 curl -fsSLO "${BASE}/${ASSET}"
 sha256sum --ignore-missing -c SHA256SUMS
+gh attestation verify "${ASSET}" \
+  --repo Mellow-Artificial-Intelligence/openextract \
+  --signer-workflow Mellow-Artificial-Intelligence/openextract/.github/workflows/release.yml
 tar -xzf "${ASSET}"
 ```
+
+`gh attestation verify` checks the signed build provenance for that archive.
+It needs the [GitHub CLI](https://cli.github.com/). Releases published before
+provenance attestations were added will fail this check.
 
 ## CLI Usage (for AI Agents & Shell Workflows)
 

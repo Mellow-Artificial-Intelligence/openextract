@@ -2,6 +2,8 @@ name: Release
 
 # Pushing vX.Y.Z publishes that version. Merging a version bump does not.
 # The tag must point at the merged main commit and match pyproject.toml.
+# Build jobs attest the Python distributions and CLI archives. Publish jobs
+# only download those artifacts, check their digests, and upload them.
 
 on:
   push:
@@ -123,6 +125,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      id-token: write
+      attestations: write
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.checksum.outputs.digest }}
@@ -147,6 +151,13 @@ jobs:
           test -f dist/*.tar.gz
           digest=$(sha256sum dist/* | sha256sum | cut -d ' ' -f 1)
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Attest Python distributions
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
 
       - name: Upload Python distributions
         id: upload
@@ -264,6 +275,10 @@ jobs:
     if: needs.prepare.outputs.publish == 'true' && needs.wait-python.result == 'success'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -321,6 +336,11 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.channel }}
         run: bash .github/scripts/package-cli.sh
+
+      - name: Attest CLI archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-path: dist/openextract-*
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
