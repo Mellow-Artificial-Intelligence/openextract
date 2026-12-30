@@ -244,12 +244,67 @@ pub fn sniff(data: &[u8]) -> Option<&'static str> {
         };
     }
     if data.get(4..8) == Some(b"ftyp") {
-        return Some("video/mp4");
+        return Some(iso_bmff_media_type(data));
     }
     if std::str::from_utf8(data).is_ok() {
         return Some("text/plain");
     }
     None
+}
+
+/// Major and compatible brands in an ISO-BMFF `ftyp` box.
+fn ftyp_brands(data: &[u8]) -> Vec<&[u8]> {
+    let mut brands = Vec::new();
+    if data.len() < 12 {
+        return brands;
+    }
+    brands.push(&data[8..12]);
+    let size = u32::from_be_bytes([data[0], data[1], data[2], data[3]]) as usize;
+    let end = if size >= 16 {
+        size.min(data.len())
+    } else if size == 0 {
+        data.len()
+    } else {
+        return brands;
+    };
+    let mut offset = 16;
+    while offset + 4 <= end {
+        brands.push(&data[offset..offset + 4]);
+        offset += 4;
+    }
+    brands
+}
+
+/// Classify an ISO-BMFF file from its `ftyp` brands.
+///
+/// Unrecognized brands stay `video/mp4`, matching earlier detection.
+fn iso_bmff_media_type(data: &[u8]) -> &'static str {
+    let brands = ftyp_brands(data);
+    if brands
+        .iter()
+        .any(|brand| matches!(*brand, b"avif" | b"avis"))
+    {
+        "image/avif"
+    } else if brands.iter().any(|brand| {
+        matches!(
+            *brand,
+            b"heic" | b"heix" | b"hevc" | b"hevx" | b"heim" | b"heis" | b"hevm" | b"hevs"
+        )
+    }) {
+        "image/heic"
+    } else if brands
+        .iter()
+        .any(|brand| matches!(*brand, b"mif1" | b"msf1"))
+    {
+        "image/heif"
+    } else if brands
+        .iter()
+        .any(|brand| matches!(*brand, b"M4A " | b"M4B " | b"M4P "))
+    {
+        "audio/mp4"
+    } else {
+        "video/mp4"
+    }
 }
 
 async fn load_url(url: &str, media_type: Option<&str>, max_bytes: u64) -> Result<Content> {

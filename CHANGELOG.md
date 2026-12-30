@@ -27,6 +27,12 @@ timing when that is known.
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
 
+### Fixed
+- HEIC, HEIF, AVIF, and M4A files are classified from their ISO-BMFF `ftyp`
+  brands in both the Python library and the Rust crate. Those files share the
+  MP4 container, so leading-byte detection previously labeled them `video/mp4`.
+  Other `ftyp` files stay `video/mp4`.
+
 ### Security
 - Python source-URL downloads match the Rust port. The body is streamed and
   capped at 50 MiB, including when `Content-Length` is missing or smaller than
