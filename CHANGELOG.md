@@ -24,6 +24,9 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Python CI runs the offline test suite against the minimum `httpx` and
+  `pydantic` versions declared in `pyproject.toml`, on Python 3.12 and 3.13.
+  The job reads those floors from the package metadata.
 
 ### Changed
 - Vulnerability reports go to GitHub private vulnerability reporting

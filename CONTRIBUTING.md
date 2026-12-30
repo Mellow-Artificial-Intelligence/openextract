@@ -145,3 +145,7 @@ script fails when the wheel, the installed package, or the installed runtime out
 its limit, or when the set of dependencies changes, then imports the package and
 runs a first extraction with networking blocked. Raise a limit only in a pull request
 that shows the measurements and the reason.
+
+The `test-minimum` CI job installs each `[project.dependencies]` entry at the
+lower bound declared in `pyproject.toml` and runs the offline test suite. Keep
+those bounds as simple `name>=version` requirements so the job can read them.
