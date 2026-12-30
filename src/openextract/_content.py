@@ -6,9 +6,10 @@ import codecs
 import mimetypes
 import os
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import TypeGuard
 
@@ -92,13 +93,17 @@ class Content:
     media_type: str
     charset: str | None = None
 
-    @property
+    @cached_property
     def base64(self) -> str:
         return base64.b64encode(self.data).decode("ascii")
 
-    @property
+    @cached_property
     def data_uri(self) -> str:
         return f"data:{self.media_type};base64,{self.base64}"
+
+    def reuse[T](self, key: str, build: Callable[[], T]) -> T:
+        c = self.__dict__.setdefault("_c", {})
+        return c[key] if key in c else c.setdefault(key, build())
 
     @property
     def is_text(self) -> bool:
