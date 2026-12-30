@@ -14,6 +14,10 @@ timing when that is known.
   HTTP. Chat Completions `json_schema` is not used, because that endpoint
   accepts only `text` and `json_object`. Text and PNG, JPEG, GIF, and WebP
   images are encoded; PDFs and other files are rejected locally.
+- The standalone Rust CLI can write shell completion scripts generated from its
+  clap definition: `openextract --completions bash|zsh|fish|powershell`.
+  `elvish` is also accepted. Completions do not require a model, schema, or API
+  key. Existing flags and arguments are unchanged.
 - Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
   for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
   are sent as `image_url`; PDFs still use `document_url`.
@@ -73,6 +77,10 @@ timing when that is known.
   for legacy encodings that have no BOM. Rust `Content` now stores the
   declared `charset`, and `Content::text()` returns `Result` so a decode
   failure cannot be ignored.
+- The Rust crate updates `jsonschema` from 0.29 to 0.67, with `base64` 0.23,
+  `httpdate` 1.0.4, `thiserror` 2.0.24, and `tokio` 1.55. Local validation
+  error messages, draft detection, and format checks stay the same. The
+  minimum supported Rust version remains 1.88.
 - `extract_async` reads local files in a worker thread, so a slow disk read
   does not block the event loop. Missing files and other read errors still
   raise the same exceptions as `extract`. Cancelling the call while a file is

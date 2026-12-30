@@ -288,8 +288,8 @@ pub fn validate_instance(
     let failures: Vec<ValidationFailure> = validator
         .iter_errors(instance)
         .map(|err| {
-            let base_path = format_instance_path(err.instance_path.as_str());
-            let (path, message, kind) = describe_error(&base_path, &err.kind);
+            let base_path = format_instance_path(err.instance_path().as_str());
+            let (path, message, kind) = describe_error(&base_path, err.kind());
             ValidationFailure {
                 path,
                 message,
@@ -437,9 +437,9 @@ fn describe_error(base_path: &str, kind: &ValidationErrorKind) -> (String, Strin
             format!("Input should be a valid {format}"),
             "format".to_string(),
         ),
-        ValidationErrorKind::AnyOf
-        | ValidationErrorKind::OneOfNotValid
-        | ValidationErrorKind::OneOfMultipleValid => (
+        ValidationErrorKind::AnyOf { .. }
+        | ValidationErrorKind::OneOfNotValid { .. }
+        | ValidationErrorKind::OneOfMultipleValid { .. } => (
             base_path.to_string(),
             "Value does not match an allowed union schema".to_string(),
             "union_invalid".to_string(),
