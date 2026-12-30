@@ -12,6 +12,8 @@ timing when that is known.
 - Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
   for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
   are sent as `image_url`; PDFs still use `document_url`.
+- The README documents which adapters encode which input formats. A test fails
+  when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io
@@ -25,12 +27,30 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Python CI runs the offline test suite against the minimum `httpx` and
+  `pydantic` versions declared in `pyproject.toml`, on Python 3.12 and 3.13.
+  The job reads those floors from the package metadata.
 
 ### Changed
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
+- The release workflow now requires the `CARGO_REGISTRY_TOKEN` repository
+  secret before publishing to PyPI or creating the GitHub release. A missing
+  crates.io credential fails the run without publishing.
+
+### Fixed
+- Gemini prompt blocks and early generation stops now report `blockReason` or
+  `finishReason`, plus any blocked safety categories, in both the Python library
+  and the Rust crate. These failures still fail immediately without a validation
+  retry. Error messages omit candidate text, finish messages, and other document
+  content.
 
 ### Security
+- Python source-URL downloads must finish within 30 seconds. HTTPX's 30 second
+  timeout still applies to each connect, read, write, and pool wait, and a
+  separate deadline now covers the whole download, including redirects. A
+  server that sends data slowly can no longer keep the download open
+  indefinitely. The error is `ExtractionError` and does not include the URL.
 - Python source-URL downloads match the Rust port. The body is streamed and
   capped at 50 MiB, including when `Content-Length` is missing or smaller than
   the body. A declared length above the cap is rejected before the body is
