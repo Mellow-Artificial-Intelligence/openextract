@@ -43,6 +43,10 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Rust CI measures line coverage with `cargo llvm-cov` on Ubuntu and fails
+  below 85%. The floor sits slightly under the 86.69% measured after tests for
+  schema validation, `--field` shorthand, CLI usage errors, and typed
+  OpenRouter metadata.
 - Pull requests that change the Rust crate, CLI packaging script, or release
   workflow build a Linux musl CLI archive, check its contents and checksum,
   and run the packaged binary. The check does not publish and needs no secrets.
@@ -100,8 +104,6 @@ timing when that is known.
   brands in both the Python library and the Rust crate. Those files share the
   MP4 container, so leading-byte detection previously labeled them `video/mp4`.
   Other `ftyp` files stay `video/mp4`.
-
-### Fixed
 - The Rust CLI writes `--output` through a temporary file and rename, so a
   failed write no longer truncates an existing result file. `--output` is
   rejected when it refers to the input document or schema file, including
