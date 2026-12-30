@@ -2,12 +2,14 @@
 
 import asyncio
 import base64
+import codecs
 import mimetypes
 import os
 import time
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import TypeGuard
 
@@ -50,6 +52,20 @@ _SIGNATURES = {
     b"OggS": "audio/ogg",
 }
 _RIFF_FORMATS = {b"WEBP": "image/webp", b"WAVE": "audio/wav"}
+_BOMS = (
+    (b"\x00\x00\xfe\xff", "utf-32-be"),
+    (b"\xff\xfe\x00\x00", "utf-32-le"),
+    (b"\xfe\xff", "utf-16-be"),
+    (b"\xff\xfe", "utf-16-le"),
+    (b"\xef\xbb\xbf", "utf-8-sig"),
+)
+_CHARSET_ALIASES = {
+    "utf-16": "utf-16-le",
+    "utf16": "utf-16-le",
+    "utf-32": "utf-32-le",
+    "utf32": "utf-32-le",
+}
+_DECODE_HINT = "Next step: Convert the source to UTF-8 or pass the correct media_type charset."
 # ISO-BMFF ``ftyp`` brands. HEIC and AVIF files also list the generic HEIF brands.
 _AVIF_BRANDS = frozenset({b"avif", b"avis"})
 _HEIC_BRANDS = frozenset({b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs"})
@@ -75,14 +91,19 @@ class Content:
 
     data: bytes
     media_type: str
+    charset: str | None = None
 
-    @property
+    @cached_property
     def base64(self) -> str:
         return base64.b64encode(self.data).decode("ascii")
 
-    @property
+    @cached_property
     def data_uri(self) -> str:
         return f"data:{self.media_type};base64,{self.base64}"
+
+    def reuse[T](self, key: str, build: Callable[[], T]) -> T:
+        c = self.__dict__.setdefault("_c", {})
+        return c[key] if key in c else c.setdefault(key, build())
 
     @property
     def is_text(self) -> bool:
@@ -98,7 +119,7 @@ class Content:
 
     @property
     def text(self) -> str:
-        return self.data.decode("utf-8", errors="replace")
+        return _decode_text(self.data, self.charset)
 
     @property
     def is_empty(self) -> bool:
@@ -176,7 +197,7 @@ def _fetch_sync(url: str, max_bytes: int) -> tuple[bytes, httpx.URL, str | None]
                         continue
                     response.raise_for_status()
                     data = _read_sync(response, max_bytes, deadline)
-                    return data, response.url, _header_media(response)
+                    return data, response.url, response.headers.get("content-type")
     except httpx.TimeoutException as exc:
         _raise_if_deadline_passed(deadline, exc)
         raise
@@ -200,7 +221,7 @@ async def _fetch_async(url: str, max_bytes: int) -> tuple[bytes, httpx.URL, str 
                         continue
                     response.raise_for_status()
                     data = await _read_async(response, max_bytes, deadline)
-                    return data, response.url, _header_media(response)
+                    return data, response.url, response.headers.get("content-type")
     except httpx.TimeoutException as exc:
         _raise_if_deadline_passed(deadline, exc)
         raise
@@ -263,6 +284,16 @@ def _default_port(url: httpx.URL) -> int:
     return 80
 
 
+def _declared_charset(value: str | None) -> str | None:
+    if not value:
+        return None
+    for parameter in value.split(";")[1:]:
+        key, separator, raw = parameter.partition("=")
+        if separator and key.strip().lower() == "charset":
+            return raw.strip().strip("\"'") or None
+    return None
+
+
 def _media_type_essence(media_type: str) -> str:
     """Return the lowercase type/subtype used to classify a media type.
 
@@ -272,11 +303,9 @@ def _media_type_essence(media_type: str) -> str:
     return media_type.split(";", 1)[0].strip().lower()
 
 
-def _header_media(response: httpx.Response) -> str | None:
-    header = _media_type_essence(response.headers.get("content-type", ""))
-    if header in _GENERIC_TYPES:
-        return None
-    return header
+def _header_media(header: str | None) -> str | None:
+    media = _media_type_essence(header or "")
+    return None if media in _GENERIC_TYPES else media
 
 
 def _read_sync(response: httpx.Response, max_bytes: int, deadline: float) -> bytes:
@@ -354,10 +383,12 @@ def _content(
     data: bytes, media_type: str | None, *, name: str = "", header: str | None = None
 ) -> Content:
     """Prefer the explicit type, then the file extension, the header, and the leading bytes."""
-    resolved = media_type or _type_from_name(name) or header or _sniff(data)
+    explicit_charset = _declared_charset(media_type)
+    header_charset = _declared_charset(header)
+    resolved = media_type or _type_from_name(name) or _header_media(header) or _sniff(data)
     if resolved is None:
         raise ValueError("Could not infer the media type; pass media_type explicitly.")
-    return Content(data, _media_type_essence(resolved))
+    return Content(data, _media_type_essence(resolved), explicit_charset or header_charset)
 
 
 def _type_from_name(name: str) -> str | None:
@@ -374,11 +405,30 @@ def _sniff(data: bytes) -> str | None:
         return _RIFF_FORMATS.get(data[8:12])
     if data[4:8] == b"ftyp":
         return _iso_bmff_media_type(data)
+    if any(data.startswith(bom) for bom, _ in _BOMS):
+        return "text/plain"
     try:
         data.decode()
     except UnicodeDecodeError:
         return None
     return "text/plain"
+
+
+def _decode_text(data: bytes, charset: str | None) -> str:
+    encoding = next((name for bom, name in _BOMS if data.startswith(bom)), None)
+    if encoding is None:
+        label = (charset or "utf-8").strip().strip("\"'").lower()
+        encoding = _CHARSET_ALIASES.get(label)
+        if encoding is None:
+            try:
+                encoding = codecs.lookup(label).name
+            except LookupError:
+                raise ValueError(f"Unknown text charset {charset!r}.\n{_DECODE_HINT}") from None
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError:
+        raise ValueError(f"Could not decode as {encoding}.\n{_DECODE_HINT}") from None
+    return text[1:] if text.startswith("\ufeff") else text
 
 
 def _ftyp_brands(data: bytes) -> set[bytes]:

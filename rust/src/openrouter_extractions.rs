@@ -83,7 +83,7 @@ pub(crate) fn request(
     if content.is_text() {
         body.insert(
             "state".to_string(),
-            Value::String(content.text().into_owned()),
+            Value::String(content.text()?.into_owned()),
         );
     } else if let Some((kind, file_format)) = asset_format(&content.media_type) {
         body.insert("state".to_string(), Value::String("document".to_string()));
