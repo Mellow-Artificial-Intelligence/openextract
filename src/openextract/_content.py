@@ -1,5 +1,6 @@
 """Read a source into bytes and a media type."""
 
+import asyncio
 import base64
 import mimetypes
 import os
@@ -113,16 +114,27 @@ def load(source: Source, media_type: str | None) -> Content:
     if isinstance(source, str):
         return _content(source.encode(), media_type or "text/plain")
     path = os.fspath(source)
-    return _content(Path(path).read_bytes(), media_type, name=path)
+    return _content(_read_path(path), media_type, name=path)
 
 
 async def load_async(source: Source, media_type: str | None) -> Content:
-    """Like :func:`load`, fetching URLs without blocking. Local files are read synchronously."""
-    if not _is_url(source):
-        return load(source, media_type)
-    with _fetch_errors():
-        data, final, header = await _fetch_async(source, MAX_DOWNLOAD_BYTES)
-    return _content(data, media_type, name=final.path, header=header)
+    """Like :func:`load`, fetching URLs and reading local files without blocking."""
+    if _is_url(source):
+        with _fetch_errors():
+            data, final, header = await _fetch_async(source, MAX_DOWNLOAD_BYTES)
+        return _content(data, media_type, name=final.path, header=header)
+    if isinstance(source, bytes):
+        return _content(source, media_type)
+    if isinstance(source, str):
+        return _content(source.encode(), media_type or "text/plain")
+    path = os.fspath(source)
+    data = await asyncio.to_thread(_read_path, path)
+    return _content(data, media_type, name=path)
+
+
+def _read_path(path: str) -> bytes:
+    """Read a local file. ``load_async`` runs this in a worker thread."""
+    return Path(path).read_bytes()
 
 
 def _is_url(source: Source) -> TypeGuard[str]:
@@ -241,8 +253,17 @@ def _default_port(url: httpx.URL) -> int:
     return 80
 
 
+def _media_type_essence(media_type: str) -> str:
+    """Return the lowercase type/subtype used to classify a media type.
+
+    RFC 9110 media types are case-insensitive. Parameters such as ``charset``
+    do not change the type, so they are dropped before classification.
+    """
+    return media_type.split(";", 1)[0].strip().lower()
+
+
 def _header_media(response: httpx.Response) -> str | None:
-    header = response.headers.get("content-type", "").split(";")[0].strip().lower()
+    header = _media_type_essence(response.headers.get("content-type", ""))
     if header in _GENERIC_TYPES:
         return None
     return header
@@ -326,7 +347,7 @@ def _content(
     resolved = media_type or _type_from_name(name) or header or _sniff(data)
     if resolved is None:
         raise ValueError("Could not infer the media type; pass media_type explicitly.")
-    return Content(data, resolved)
+    return Content(data, _media_type_essence(resolved))
 
 
 def _type_from_name(name: str) -> str | None:
