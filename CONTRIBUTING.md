@@ -58,7 +58,10 @@ covers sync and async. Real HTTP is blocked, provider variables are cleared, and
 retry delays are skipped.
 
 For a new adapter, cover the request body, media encoding, unsupported inputs,
-refusals, and truncated output, and update the provider table in the README.
+refusals, and truncated output, and update the provider table and input-format
+matrix in the README. `tests/test_provider_matrix.py` fails when that matrix
+drifts from the adapters. Add a `ROUTES` entry for a new provider or API, and a
+`FORMATS` entry plus matrix column for a new input format.
 
 ## Live provider checks
 
