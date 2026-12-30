@@ -141,8 +141,11 @@ distributions and CLI archives with the commands in [SECURITY.md](SECURITY.md).
 
 `[tool.uv] exclude-newer` in `pyproject.toml` refuses any package version published
 after that date, which protects against short-lived compromised releases.
-Dependencies are never upgraded automatically. To upgrade, move the date to at least
+Python dependencies are never upgraded automatically. To upgrade, move the date to at least
 24 hours ago, run `uv lock --upgrade`, and open a pull request.
+
+Cargo updates under `rust/` arrive as grouped weekly Dependabot pull requests.
+The Dependency audit workflow scans both lockfiles for known advisories.
 
 The `package` CI job builds the wheel and source distribution, installs each with
 only the locked runtime dependencies, and runs `scripts/check_package.py`. That
