@@ -164,6 +164,8 @@ openextract -m mistral:mistral-ocr-latest \
 
 See [Install](#install) for the dependency line. Examples below use the library API.
 
+For a runnable version, see [`examples/basic.rs`](examples/basic.rs) and run it with `cargo run --example basic`.
+
 ### Strongly-typed extraction (`schemars` + `serde`)
 
 ```rust
