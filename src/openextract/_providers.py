@@ -36,6 +36,17 @@ _BEDROCK_VIDEOS = {
 # VideoSource: inline video is a base64 string shorter than 25 MB.
 _BEDROCK_VIDEO_ENCODED_LIMIT = 25 * 1024 * 1024
 _BEDROCK_VIDEO_FORMATS = "MKV, MOV, MP4, WebM, 3GP, FLV, MPEG, MPG, or WMV"
+# Chat Completions variants: default JSON Schema, PDF, audio map, schema-in-prompt, finish aliases.
+_CHAT_PROFILES = {
+    "chat": (False, True, _CHAT_AUDIO, False, {}),
+    "together": (
+        True,
+        False,
+        {"audio/wav": "wav"},
+        True,
+        {"eos": "stop", "function_call": "tool_calls"},
+    ),
+}
 # Each provider documents its own Office and OpenDocument allowlist.
 _RESPONSES_DOCUMENTS = {
     media: extension
@@ -92,9 +103,9 @@ def request(
 def parse[T: BaseModel](schema: type[T], model: ResolvedModel, payload: dict[str, Any]) -> T:
     """Validate the structured output, rejecting refusals and incomplete generations."""
     _, read = _ADAPTERS[model.api]
-    if model.api == "together":
-        read = _read_chat if model.config.output_mode == "tool" else _read_chat_json
-        payload = _together_payload(payload)
+    if model.api in _CHAT_PROFILES:
+        payload = _map_chat_finish(payload, _CHAT_PROFILES[model.api][4])
+        read = _read_chat_json if _chat_json_mode(model) else _read_chat
     elif model.config.output_mode == "json_schema":
         read = _JSON_READERS[model.api]
     output = read(payload)
@@ -115,7 +126,7 @@ def _build_responses(
         filename = "document" + extension
         document = {"type": "input_file", "file_data": content.data_uri, "filename": filename}
     else:
-        raise _unsupported_media_error("responses", content)
+        raise _unsupported_media_error(model.api, content)
     strict_schema = openai_strict(schema)
     output = {"type": "json_schema", "name": "extract", "schema": strict_schema, "strict": True}
     body = {
@@ -142,20 +153,42 @@ def _read_responses(payload: dict[str, Any]) -> Any:
     return "".join(part["text"] for part in parts if part["type"] == "output_text")
 
 
+def _chat_json_mode(model: ResolvedModel) -> bool:
+    json_default, *_ = _CHAT_PROFILES[model.api]
+    if json_default:
+        return model.config.output_mode != "tool"
+    return model.config.output_mode == "json_schema"
+
+
+def _map_chat_finish(payload: dict[str, Any], aliases: dict[str, str]) -> dict[str, Any]:
+    if not aliases:
+        return payload
+    choice = dict(payload["choices"][0])
+    choice["finish_reason"] = aliases.get(choice["finish_reason"], choice["finish_reason"])
+    return {**payload, "choices": [choice, *payload["choices"][1:]]}
+
+
 def _build_chat(
     model: ResolvedModel, schema: Schema, content: Content, instructions: str | None
 ) -> Request:
-    document = _chat_document(content, "chat")
-    messages = [*_system_messages(instructions), _user_message(PROMPT, document)]
-    body: dict[str, Any] = {"model": model.model_name, "messages": messages}
-    if model.config.output_mode == "json_schema":
-        output = {"name": "extract", "strict": True, "schema": openai_strict(schema)}
-        body["response_format"] = {"type": "json_schema", "json_schema": output}
+    _, pdf, audio, schema_in_prompt, _ = _CHAT_PROFILES[model.api]
+    document = _chat_document(content, model.api, pdf=pdf, audio=audio)
+    prompt = PROMPT
+    json_mode = _chat_json_mode(model)
+    if json_mode:
+        strict_schema = openai_strict(schema)
+        if schema_in_prompt:
+            prompt = f"{PROMPT} Return JSON for this schema: {json.dumps(strict_schema)}"
+        output = {"name": "extract", "strict": True, "schema": strict_schema}
+        extra: dict[str, Any] = {"response_format": {"type": "json_schema", "json_schema": output}}
     else:
         tool = {"name": "extract", "description": _TOOL_DESCRIPTION, "parameters": schema}
-        body["tools"] = [{"type": "function", "function": tool}]
-        body["tool_choice"] = {"type": "function", "function": {"name": "extract"}}
-    return "/chat/completions", body
+        extra = {
+            "tools": [{"type": "function", "function": tool}],
+            "tool_choice": {"type": "function", "function": {"name": "extract"}},
+        }
+    messages = [*_system_messages(instructions), _user_message(prompt, document)]
+    return "/chat/completions", {"model": model.model_name, "messages": messages, **extra}
 
 
 def _read_chat(payload: dict[str, Any]) -> Any:
@@ -176,47 +209,6 @@ def _read_chat_json(payload: dict[str, Any]) -> Any:
     if not isinstance(message["content"], str):
         raise ValueError("Expected JSON text in the model response.")
     return message["content"]
-
-
-def _build_together(
-    model: ResolvedModel, schema: Schema, content: Content, instructions: str | None
-) -> Request:
-    document = _together_document(content)
-    if model.config.output_mode != "tool":
-        strict_schema = openai_strict(schema)
-        prompt = f"{PROMPT} Return JSON for this schema: {json.dumps(strict_schema)}"
-        messages = [*_system_messages(instructions), _user_message(prompt, document)]
-        output = {"name": "extract", "strict": True, "schema": strict_schema}
-        return "/chat/completions", {
-            "model": model.model_name,
-            "messages": messages,
-            "response_format": {"type": "json_schema", "json_schema": output},
-        }
-    messages = [*_system_messages(instructions), _user_message(PROMPT, document)]
-    tool = {"name": "extract", "description": _TOOL_DESCRIPTION, "parameters": schema}
-    return "/chat/completions", {
-        "model": model.model_name,
-        "messages": messages,
-        "tools": [{"type": "function", "function": tool}],
-        "tool_choice": {"type": "function", "function": {"name": "extract"}},
-    }
-
-
-def _together_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    choice = dict(payload["choices"][0])
-    mapped = {"eos": "stop", "function_call": "tool_calls"}
-    choice["finish_reason"] = mapped.get(choice["finish_reason"], choice["finish_reason"])
-    return {**payload, "choices": [choice, *payload["choices"][1:]]}
-
-
-def _together_document(content: Content) -> dict[str, Any]:
-    if content.is_text:
-        return _text_block(content.text)
-    if content.is_image:
-        return {"type": "image_url", "image_url": {"url": content.data_uri}}
-    if content.media_type == "audio/wav":
-        return {"type": "input_audio", "input_audio": {"data": content.base64, "format": "wav"}}
-    raise _unsupported_media_error("together", content)
 
 
 def _build_cohere(
@@ -406,18 +398,24 @@ def _bedrock_video(content: Content) -> dict[str, Any]:
     return {"video": {"format": video_format, "source": {"bytes": content.base64}}}
 
 
-def _chat_document(content: Content, api: str) -> dict[str, Any]:
+def _chat_document(
+    content: Content,
+    api: str,
+    *,
+    pdf: bool = False,
+    audio: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """Encode a source as Chat Completions content; Cohere accepts only text and images."""
     if content.is_text:
         return _text_block(content.text)
     if content.is_image:
         return {"type": "image_url", "image_url": {"url": content.data_uri}}
-    if api == "chat" and content.is_pdf:
+    if pdf and content.is_pdf:
         file = {"filename": "document.pdf", "file_data": content.data_uri}
         return {"type": "file", "file": file}
-    if api == "chat" and content.media_type in _CHAT_AUDIO:
-        audio = {"data": content.base64, "format": _CHAT_AUDIO[content.media_type]}
-        return {"type": "input_audio", "input_audio": audio}
+    if audio and content.media_type in audio:
+        encoded = {"data": content.base64, "format": audio[content.media_type]}
+        return {"type": "input_audio", "input_audio": encoded}
     raise _unsupported_media_error(api, content)
 
 
@@ -448,12 +446,12 @@ def _extract_tool_arguments(calls: list[dict[str, Any]], arguments_key: str) -> 
 _ADAPTERS = {
     "responses": (_build_responses, _read_responses),
     "chat": (_build_chat, _read_chat),
+    "together": (_build_chat, _read_chat_json),
     "anthropic": (_build_anthropic, _read_anthropic),
     "gemini": (_build_gemini, _read_gemini),
     "ollama": (_build_ollama, _read_ollama),
     "cohere": (_build_cohere, _read_cohere),
-    "together": (_build_together, _read_chat_json),
     "bedrock": (_build_bedrock, _read_bedrock),
     "mistral-ocr": (_build_mistral_ocr, _read_mistral_ocr),
 }
-_JSON_READERS = {"chat": _read_chat_json, "anthropic": _read_anthropic_json}
+_JSON_READERS = {"anthropic": _read_anthropic_json}
