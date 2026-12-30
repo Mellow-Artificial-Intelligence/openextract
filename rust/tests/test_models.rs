@@ -79,6 +79,12 @@ fn test_provider_defaults() {
             "DEEPSEEK_API_KEY",
         ),
         (
+            "together:x",
+            Api::Together,
+            "https://api.together.ai/v1",
+            "TOGETHER_API_KEY",
+        ),
+        (
             "cohere:x",
             Api::Cohere,
             "https://api.cohere.com/v2",
@@ -271,17 +277,17 @@ async fn test_custom_chat_endpoint_and_settings() {
 
 #[test]
 fn test_output_mode_scoping_and_validation() {
-    for mode in [OutputMode::Tool, OutputMode::JsonSchema] {
-        let m = Model::new("openai-chat:test")
-            .with_api_key("k")
-            .with_output_mode(mode);
-        assert_eq!(
-            resolve_with_env(m, env_map(&[]))
-                .unwrap()
-                .config
-                .output_mode,
-            Some(mode)
-        );
+    for name in ["openai-chat:test", "together:test"] {
+        for mode in [OutputMode::Tool, OutputMode::JsonSchema] {
+            let m = Model::new(name).with_api_key("k").with_output_mode(mode);
+            assert_eq!(
+                resolve_with_env(m, env_map(&[]))
+                    .unwrap()
+                    .config
+                    .output_mode,
+                Some(mode)
+            );
+        }
     }
 
     for name in [

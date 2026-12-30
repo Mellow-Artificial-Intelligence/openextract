@@ -35,7 +35,8 @@ FORMATS: dict[str, tuple[str, ...]] = {
     "HEIC/HEIF/BMP/TIFF": ("image/heic", "image/heif", "image/bmp", "image/tiff"),
     "Other images": ("image/svg+xml", "image/avif"),
     "PDF": ("application/pdf",),
-    "MP3/WAV": ("audio/mpeg", "audio/wav"),
+    "MP3": ("audio/mpeg",),
+    "WAV": ("audio/wav",),
     "Other audio": ("audio/flac", "audio/ogg"),
     "Video": ("video/mp4", "video/webm"),
     "DOC/DOCX": (
@@ -111,6 +112,7 @@ ROUTES: dict[str, Route] = {
     ),
     "deepseek": _general("responses", "deepseek"),
     "cohere": _general("cohere", "cohere"),
+    "together": _general("together", "together"),
     "bedrock": _general("bedrock", "bedrock", base_url="https://example.com"),
     "ollama": _general("ollama", "ollama"),
     "openai-decisions": Route(
