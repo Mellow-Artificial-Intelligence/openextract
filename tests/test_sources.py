@@ -62,6 +62,12 @@ async def test_missing_path_raises_file_not_found(run):
         await run(Invoice, configured(), Path("/missing/invoice.pdf"))
 
 
+def test_3gp_files_are_typed_as_video(tmp_path):
+    path = tmp_path / "clip.3gp"
+    path.write_bytes(b"\x00\x00\x00\x18ftyp3gp4")
+    assert _content.load(path, None).media_type == "video/3gpp"
+
+
 def test_office_extensions_do_not_depend_on_the_system_media_type_table(monkeypatch, tmp_path):
     monkeypatch.setattr(mimetypes, "guess_type", lambda name: (None, None))
     for media_type, extension in _content.DOCUMENT_EXTENSIONS.items():

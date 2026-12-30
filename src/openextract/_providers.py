@@ -17,6 +17,24 @@ _INCOMPLETE = "The model response was not completed."
 _INCOMPLETE_TOOL_CALL = "The model did not complete the extraction tool call."
 _WEB_IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 _CHAT_AUDIO = {"audio/mpeg": "mp3", "audio/wav": "wav"}
+# Bedrock Converse VideoBlock formats, keyed by the media types files and URLs use.
+_BEDROCK_VIDEOS = {
+    "video/mp4": "mp4",
+    "video/x-m4v": "mp4",
+    "video/quicktime": "mov",
+    "video/x-matroska": "mkv",
+    "video/mkv": "mkv",
+    "video/webm": "webm",
+    "video/3gpp": "three_gp",
+    "video/x-flv": "flv",
+    "video/flv": "flv",
+    "video/mpeg": "mpeg",
+    "video/mpg": "mpg",
+    "video/x-ms-wmv": "wmv",
+}
+# VideoSource: inline video is a base64 string shorter than 25 MB.
+_BEDROCK_VIDEO_ENCODED_LIMIT = 25 * 1024 * 1024
+_BEDROCK_VIDEO_FORMATS = "MKV, MOV, MP4, WebM, 3GP, FLV, MPEG, MPG, or WMV"
 # Each provider documents its own Office and OpenDocument allowlist.
 _RESPONSES_DOCUMENTS = {
     media: extension
@@ -305,6 +323,8 @@ def _build_bedrock(
         document = {
             "document": {"format": "pdf", "name": "document", "source": {"bytes": content.base64}}
         }
+    elif content.media_type.startswith("video/"):
+        document = _bedrock_video(content)
     else:
         raise _unsupported_media_error("bedrock", content)
     tool = {"name": "extract", "description": _TOOL_DESCRIPTION, "inputSchema": {"json": schema}}
@@ -323,6 +343,23 @@ def _read_bedrock(payload: dict[str, Any]) -> Any:
     parts = payload["output"]["message"]["content"]
     calls = [part["toolUse"] for part in parts if "toolUse" in part]
     return _extract_tool_arguments(calls, "input")
+
+
+def _bedrock_video(content: Content) -> dict[str, Any]:
+    """Encode inline Converse video, rejecting formats and sizes the API refuses."""
+    video_format = _BEDROCK_VIDEOS.get(content.media_type)
+    if video_format is None:
+        raise ValueError(
+            f"The bedrock adapter does not support {content.media_type} video inputs. "
+            f"Use {_BEDROCK_VIDEO_FORMATS}."
+        )
+    if not content.data:
+        raise ValueError("Bedrock Converse inline video cannot be empty.")
+    if 4 * ((len(content.data) + 2) // 3) >= _BEDROCK_VIDEO_ENCODED_LIMIT:
+        raise ValueError(
+            "Bedrock Converse inline video must be smaller than 25 MB after base64 encoding."
+        )
+    return {"video": {"format": video_format, "source": {"bytes": content.base64}}}
 
 
 def _chat_document(content: Content, api: str) -> dict[str, Any]:

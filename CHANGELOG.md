@@ -9,6 +9,11 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
+  MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
+  whose base64 encoding is 25 MB or larger, matching the Converse
+  [`VideoSource`](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoSource.html)
+  limit. Python now types `.3gp` and `.3gpp` files as `video/3gpp`.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io

@@ -166,12 +166,38 @@ async def test_request_contract(run, provider, api, instructions):
             "application/pdf",
             {"document": {"format": "pdf", "name": "document", "source": {"bytes": PNG}}},
         ),
+        ("bedrock", "video/mp4", {"video": {"format": "mp4", "source": {"bytes": PNG}}}),
     ],
 )
 def test_media_encoding(provider, api, media_type, expected):
     provider.reply(output(api))
     extract(Invoice, custom(api), b"\x89PNG", media_type=media_type)
     assert document(provider.bodies[0], api) == expected
+
+
+@pytest.mark.parametrize(
+    "media_type,video_format",
+    [
+        ("video/mp4", "mp4"),
+        ("video/x-m4v", "mp4"),
+        ("video/quicktime", "mov"),
+        ("video/x-matroska", "mkv"),
+        ("video/mkv", "mkv"),
+        ("video/webm", "webm"),
+        ("video/3gpp", "three_gp"),
+        ("video/x-flv", "flv"),
+        ("video/flv", "flv"),
+        ("video/mpeg", "mpeg"),
+        ("video/mpg", "mpg"),
+        ("video/x-ms-wmv", "wmv"),
+    ],
+)
+def test_bedrock_encodes_supported_inline_video(provider, media_type, video_format):
+    provider.reply(output("bedrock"))
+    extract(Invoice, custom("bedrock"), b"\x89PNG", media_type=media_type)
+    assert document(provider.bodies[0], "bedrock") == {
+        "video": {"format": video_format, "source": {"bytes": PNG}}
+    }
 
 
 def test_ollama_sends_images_and_keeps_model_tags(provider):
@@ -186,6 +212,28 @@ def test_unsupported_media_is_rejected_before_any_request(provider, api):
     with pytest.raises(ValueError, match="does not support"):
         extract(Invoice, custom(api), b"file", media_type="application/x-unknown")
     assert provider.requests == []
+
+
+@pytest.mark.parametrize(
+    "media_type,data,match",
+    [
+        ("video/x-msvideo", b"file", "does not support video/x-msvideo video"),
+        ("video/mp4", b"", "cannot be empty"),
+        ("video/webm", b"x" * 19_660_798, "smaller than 25 MB after base64 encoding"),
+    ],
+)
+def test_bedrock_rejects_unsupported_or_oversized_video(provider, media_type, data, match):
+    with pytest.raises(ValueError, match=match):
+        extract(Invoice, custom("bedrock"), data, media_type=media_type)
+    assert provider.requests == []
+
+
+def test_bedrock_accepts_inline_video_just_under_the_encoded_limit(provider):
+    provider.reply(output("bedrock"))
+    extract(Invoice, custom("bedrock"), b"x" * 19_660_797, media_type="video/mp4")
+    video = document(provider.bodies[0], "bedrock")["video"]
+    assert video["format"] == "mp4"
+    assert len(video["source"]["bytes"]) == 25 * 1024 * 1024 - 4
 
 
 @pytest.mark.parametrize(

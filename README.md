@@ -128,7 +128,7 @@ choose must support the input type and the structured output its adapter uses.
 | `groq`, `mistral`, `xai`, `cerebras`, `huggingface` | Chat Completions, tool or JSON Schema | `GROQ_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `CEREBRAS_API_KEY`, `HF_TOKEN` | Encoded as `openai-chat`; support varies by endpoint |
 | `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF, including scans |
 | `cohere` | V2 Chat, JSON Schema | `CO_API_KEY` | Text, images |
-| `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF |
+| `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF, MP4, MOV, MKV, WebM, 3GP, FLV, MPEG, MPG, WMV |
 | `ollama` | Local `/api/chat`, JSON Schema | None | Text, images |
 | `openai-decisions`, `gemini-decisions` | [Decisions](#decision-models) | The provider's key | Text, images; Gemini also reads PDF |
 
@@ -146,6 +146,9 @@ model that rejects an encoded input reports it as `ModelError`.
   and authenticates with a [bearer token](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-use.html).
   SigV4 signing is not built in: pass your own authenticated `client` and
   `Model(..., api_key="")` to skip the key lookup.
+  Inline [Converse video](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoBlock.html)
+  is sent as base64 and must stay under 25 MB after encoding. The chosen model
+  must accept video; S3 video sources are not supported.
 - **Ollama** structured output works locally; Ollama Cloud does not support it yet.
 
 ## Models and settings

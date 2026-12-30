@@ -33,6 +33,8 @@ DOCUMENT_EXTENSIONS = {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.template": ".dotx",
 }
 _DOCUMENT_TYPES = {extension: media for media, extension in DOCUMENT_EXTENSIONS.items()}
+# Python's table labels .3gp as audio; Bedrock and the Rust port treat it as video.
+_VIDEO_TYPES = {".3gp": "video/3gpp", ".3gpp": "video/3gpp"}
 _TEXT_TYPES = {"application/json", "application/xml", "application/javascript"}
 _GENERIC_TYPES = {"", "application/octet-stream", "binary/octet-stream"}
 # Leading bytes, used when neither a file name nor a header names the type.
@@ -278,7 +280,8 @@ def _content(
 
 
 def _type_from_name(name: str) -> str | None:
-    return _DOCUMENT_TYPES.get(Path(name).suffix.lower()) or mimetypes.guess_type(name)[0]
+    suffix = Path(name).suffix.lower()
+    return _DOCUMENT_TYPES.get(suffix) or _VIDEO_TYPES.get(suffix) or mimetypes.guess_type(name)[0]
 
 
 def _sniff(data: bytes) -> str | None:
