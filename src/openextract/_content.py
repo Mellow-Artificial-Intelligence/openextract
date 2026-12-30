@@ -294,12 +294,8 @@ def _media_type_essence(media_type: str) -> str:
 
 
 def _header_media(header: str | None) -> str | None:
-    if header is None:
-        return None
-    media = _media_type_essence(header)
-    if media in _GENERIC_TYPES:
-        return None
-    return media
+    media = _media_type_essence(header or "")
+    return None if media in _GENERIC_TYPES else media
 
 
 def _read_sync(response: httpx.Response, max_bytes: int, deadline: float) -> bytes:
@@ -399,7 +395,7 @@ def _sniff(data: bytes) -> str | None:
         return _RIFF_FORMATS.get(data[8:12])
     if data[4:8] == b"ftyp":
         return _iso_bmff_media_type(data)
-    if _bom_encoding(data) is not None:
+    if any(data.startswith(bom) for bom, _ in _BOMS):
         return "text/plain"
     try:
         data.decode()
@@ -408,32 +404,21 @@ def _sniff(data: bytes) -> str | None:
     return "text/plain"
 
 
-def _bom_encoding(data: bytes) -> str | None:
-    for signature, encoding in _BOMS:
-        if data.startswith(signature):
-            return encoding
-    return None
-
-
-def _codec_name(charset: str) -> str:
-    label = charset.strip().strip("\"'").lower()
-    if label in _CHARSET_ALIASES:
-        return _CHARSET_ALIASES[label]
-    try:
-        return codecs.lookup(label).name
-    except LookupError:
-        raise ValueError(f"Unknown text charset {charset!r}.\n{_DECODE_HINT}") from None
-
-
 def _decode_text(data: bytes, charset: str | None) -> str:
-    encoding = _bom_encoding(data) or (_codec_name(charset) if charset else "utf-8")
+    encoding = next((name for bom, name in _BOMS if data.startswith(bom)), None)
+    if encoding is None:
+        label = (charset or "utf-8").strip().strip("\"'").lower()
+        encoding = _CHARSET_ALIASES.get(label)
+        if encoding is None:
+            try:
+                encoding = codecs.lookup(label).name
+            except LookupError:
+                raise ValueError(f"Unknown text charset {charset!r}.\n{_DECODE_HINT}") from None
     try:
         text = data.decode(encoding)
     except UnicodeDecodeError:
         raise ValueError(f"Could not decode as {encoding}.\n{_DECODE_HINT}") from None
-    if text.startswith("\ufeff"):
-        return text[1:]
-    return text
+    return text[1:] if text.startswith("\ufeff") else text
 
 
 def _ftyp_brands(data: bytes) -> set[bytes]:

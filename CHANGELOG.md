@@ -48,6 +48,8 @@ timing when that is known.
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.
   `package_bytes` includes METADATA, which embeds the README.
+- The wheel size cap is 42,000 bytes. Current `main` measures 39,818 bytes.
+  Charset and BOM decoding measures 40,305 bytes.
 - Text sources are decoded from a byte order mark when one is present, then
   from a charset declared on `media_type` or the URL `Content-Type`, then as
   UTF-8. Invalid sequences raise `ValueError` in Python and `InvalidConfig` in
