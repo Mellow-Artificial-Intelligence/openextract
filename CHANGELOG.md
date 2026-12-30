@@ -36,6 +36,10 @@ timing when that is known.
   crates.io credential fails the run without publishing.
 
 ### Fixed
+- Explicit `media_type` values are classified by the lowercase type and subtype.
+  Case, surrounding space, and parameters such as `charset` no longer make a
+  supported type look unsupported. The Python library and the Rust crate apply
+  the same rule.
 - Gemini prompt blocks and early generation stops now report `blockReason` or
   `finishReason`, plus any blocked safety categories, in both the Python library
   and the Rust crate. These failures still fail immediately without a validation
