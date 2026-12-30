@@ -393,3 +393,102 @@ async fn test_cli_decisions_openrouter_metadata_and_advanced_flags() {
     let reqs = server.received_requests().await.unwrap();
     assert_eq!(reqs[0].headers.get("x-trace").unwrap(), "trace-1");
 }
+
+#[test]
+fn test_cli_rejects_invalid_schema_model_headers_and_settings() {
+    bin()
+        .args(["-f", "total:number", "--text", "42"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("Missing --model"));
+
+    bin()
+        .args(["-m", "openai:gpt-6.1-sol", "--text", "42"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Provide a schema"));
+
+    bin()
+        .args(["--print-schema", "--schema", "{not json"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Invalid JSON in --schema"));
+
+    let dir = tempdir().unwrap();
+    let schema_file = dir.path().join("array-schema.json");
+    std::fs::write(&schema_file, "[1, 2]").unwrap();
+    bin()
+        .args(["--print-schema", "--schema", schema_file.to_str().unwrap()])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains(
+            "--schema must be a JSON Schema object",
+        ));
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "-H",
+            "NoColon",
+            "-f",
+            "total:number",
+            "--text",
+            "42",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Invalid --header"));
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "-H",
+            ": value",
+            "-f",
+            "total:number",
+            "--text",
+            "42",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Empty header name"));
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "--settings",
+            "[]",
+            "-f",
+            "total:number",
+            "--text",
+            "42",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--settings must be a JSON object"));
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "--settings",
+            "{bad",
+            "-f",
+            "total:number",
+            "--text",
+            "42",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Invalid JSON in --settings"));
+
+    bin()
+        .args(["--print-schema", "-f", "total:number", "-f", "total:string"])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("Duplicate --field"));
+}

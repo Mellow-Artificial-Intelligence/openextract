@@ -221,3 +221,11 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 cargo package --locked
 ```
+
+CI measures line coverage with `cargo llvm-cov` on the pinned toolchain in `rust-toolchain.toml` and fails below 85%:
+
+```bash
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked --version 0.9.4
+cargo llvm-cov --locked --fail-under-lines 85
+```

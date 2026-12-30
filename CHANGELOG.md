@@ -22,6 +22,10 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Rust CI measures line coverage with `cargo llvm-cov` on Ubuntu and fails
+  below 85%. The floor sits slightly under the 86.28% measured after tests for
+  schema validation, `--field` shorthand, CLI usage errors, and typed
+  OpenRouter metadata.
 
 ### Changed
 - Vulnerability reports go to GitHub private vulnerability reporting
