@@ -48,7 +48,6 @@ _SIGNATURES = {
     b"OggS": "audio/ogg",
 }
 _RIFF_FORMATS = {b"WEBP": "image/webp", b"WAVE": "audio/wav"}
-# Longer signatures first so a UTF-32 BOM is not read as UTF-16.
 _BOMS = (
     (b"\x00\x00\xfe\xff", "utf-32-be"),
     (b"\xff\xfe\x00\x00", "utf-32-le"),
@@ -56,9 +55,16 @@ _BOMS = (
     (b"\xff\xfe", "utf-16-le"),
     (b"\xef\xbb\xbf", "utf-8-sig"),
 )
+_CHARSET_ALIASES = {
+    "utf-16": "utf-16-le",
+    "utf16": "utf-16-le",
+    "utf-16le": "utf-16-le",
+    "utf-16be": "utf-16-be",
+    "utf-32": "utf-32-le",
+    "utf32": "utf-32-le",
+}
 _DECODE_HINT = (
-    "Next step: Convert the source to UTF-8, or pass media_type with the correct "
-    'charset, for example media_type="text/plain; charset=windows-1252".'
+    "Next step: Convert the source to UTF-8, or pass media_type with the correct charset."
 )
 # HTTPX applies this to each connect, read, write, or pool wait, not to the
 # download as a whole. A peer that keeps sending data can otherwise run forever.
@@ -116,9 +122,8 @@ def load(source: Source, media_type: str | None) -> Content:
     times out after 30 seconds, and the whole download must finish within 30
     seconds.
 
-    Text is decoded from a byte order mark when one is present, otherwise from
-    a charset in ``media_type`` or the URL ``Content-Type``, otherwise as UTF-8.
-    Undecodable text raises ``ValueError`` instead of substituting characters.
+    Text uses a BOM, then a declared charset, then UTF-8. Undecodable text
+    raises ``ValueError``.
     """
     if _is_url(source):
         with _fetch_errors():
@@ -258,7 +263,6 @@ def _default_port(url: httpx.URL) -> int:
 
 
 def _split_media_type(value: str | None) -> tuple[str | None, str | None]:
-    """Return the type and charset from a media type or Content-Type value."""
     if value is None:
         return None, None
     media, _, rest = value.partition(";")
@@ -378,7 +382,7 @@ def _type_from_name(name: str) -> str | None:
 
 
 def _sniff(data: bytes) -> str | None:
-    """Guess a media type from the content, falling back to plain text for a BOM or UTF-8."""
+    """Guess a media type from the content, falling back to plain text for UTF-8."""
     for signature, media_type in _SIGNATURES.items():
         if data.startswith(signature):
             return media_type
@@ -404,15 +408,8 @@ def _bom_encoding(data: bytes) -> str | None:
 
 def _codec_name(charset: str) -> str:
     label = charset.strip().strip("\"'").lower()
-    # WHATWG maps the utf-16 label to UTF-16LE when the payload has no BOM.
-    if label in {"utf-16", "utf16"}:
-        return "utf-16-le"
-    if label in {"utf-16le", "utf-16-le"}:
-        return "utf-16-le"
-    if label in {"utf-16be", "utf-16-be"}:
-        return "utf-16-be"
-    if label in {"utf-32", "utf32"}:
-        return "utf-32-le"
+    if label in _CHARSET_ALIASES:
+        return _CHARSET_ALIASES[label]
     try:
         return codecs.lookup(label).name
     except LookupError:
@@ -420,14 +417,11 @@ def _codec_name(charset: str) -> str:
 
 
 def _decode_text(data: bytes, charset: str | None) -> str:
-    """Decode text using a BOM, then a declared charset, then UTF-8. Never replace bytes."""
     encoding = _bom_encoding(data) or (_codec_name(charset) if charset else "utf-8")
     try:
         text = data.decode(encoding)
     except UnicodeDecodeError:
-        raise ValueError(
-            f"Could not decode the text source as {encoding}.\n{_DECODE_HINT}"
-        ) from None
+        raise ValueError(f"Could not decode text as {encoding}.\n{_DECODE_HINT}") from None
     if text.startswith("\ufeff"):
         return text[1:]
     return text

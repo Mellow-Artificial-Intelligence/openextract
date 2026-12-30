@@ -64,8 +64,7 @@ def extract[T: BaseModel](
     Text defaults to ``text/plain``. For files, URLs, and bytes, the media type
     is inferred from the name, URL headers, or content; ``media_type`` overrides it.
     Type and subtype matching ignores case, surrounding space, and parameters
-    such as ``charset``. Text bytes are decoded from a BOM, then a declared
-    charset, then UTF-8.
+    such as ``charset``. Text bytes use a BOM, then a declared charset, then UTF-8.
 
     With OpenRouter Extractions, ``include_metadata=True`` returns an
     ``ExtractionResult`` with the validated data and provider metadata.
