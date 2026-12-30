@@ -9,6 +9,10 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- The standalone Rust CLI can write shell completion scripts generated from its
+  clap definition: `openextract --completions bash|zsh|fish|powershell`.
+  `elvish` is also accepted. Completions do not require a model, schema, or API
+  key. Existing flags and arguments are unchanged.
 - Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
   for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
   are sent as `image_url`; PDFs still use `document_url`.

@@ -22,7 +22,7 @@ include = [
 
 [features]
 default = ["cli"]
-cli = ["dep:clap"]
+cli = ["dep:clap", "dep:clap_complete"]
 
 [[bin]]
 name = "openextract"
@@ -32,6 +32,7 @@ required-features = ["cli"]
 [dependencies]
 base64 = "0.23"
 clap = { version = "4", features = ["derive", "env"], optional = true }
+clap_complete = { version = "4", optional = true }
 encoding_rs = "0.8"
 httpdate = "1"
 # Keep HTTP/file resolvers off so validation never fetches remote schemas.
