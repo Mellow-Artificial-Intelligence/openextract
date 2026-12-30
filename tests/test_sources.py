@@ -92,7 +92,9 @@ async def test_bytes_are_typed_by_their_leading_bytes(run, provider):
         (b"RIFF\x00\x00\x00\x00AVI LIST", None),
         (b"\x00\x00\x00\x18ftypmp42", "video/mp4"),
         (b"plain text, caf\xc3\xa9", "text/plain"),
-        (b"\xff\xfe\x00\x01", None),
+        ("Café".encode("utf-16"), "text/plain"),
+        (b"\x00\x00\xfe\xff\x00\x00\x00A", "text/plain"),
+        (b"\x80\x81\x82\xff", None),
     ],
 )
 def test_sniffs_media_type(data, media_type):
@@ -101,7 +103,7 @@ def test_sniffs_media_type(data, media_type):
 
 def test_uninferable_media_type_raises():
     with pytest.raises(ValueError, match="media_type"):
-        extract(Invoice, configured(), b"\xff\xfe\x00\x01")
+        extract(Invoice, configured(), b"\x80\x81\x82\xff")
 
 
 @pytest.mark.parametrize(
@@ -528,3 +530,135 @@ async def test_invalid_source_url_is_an_extraction_error(mode):
     with pytest.raises(ExtractionError, match="InvalidURL") as error:
         await _fetch(mode, "http://\x00")
     assert "\x00" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "data,expected",
+    [
+        (b"Total due: 120.00", "Total due: 120.00"),
+        ("Café 東京".encode(), "Café 東京"),
+        (b"\xef\xbb\xbfHello", "Hello"),
+        ("Café".encode("utf-16"), "Café"),
+        (b"\xfe\xff\x00C\x00a\x00f\x00\xe9", "Café"),
+        ("Café".encode("utf-32"), "Café"),
+        (b"\x00\x00\xfe\xff\x00\x00\x00C\x00\x00\x00a\x00\x00\x00f\x00\x00\x00\xe9", "Café"),
+        (b"", ""),
+    ],
+    ids=[
+        "ascii",
+        "utf-8",
+        "utf-8-bom",
+        "utf-16-le-bom",
+        "utf-16-be-bom",
+        "utf-32-le-bom",
+        "utf-32-be-bom",
+        "empty",
+    ],
+)
+def test_text_honors_boms_and_utf8(data, expected):
+    assert _content.load(data, "text/plain").text == expected
+
+
+@pytest.mark.parametrize(
+    "media_type,data,expected",
+    [
+        ("text/plain; charset=iso-8859-1", "Café".encode("latin-1"), "Café"),
+        ('text/plain; charset="windows-1252"', "€".encode("cp1252"), "€"),
+        ("text/plain; charset=utf-16", "Café".encode("utf-16-le"), "Café"),
+        ("text/plain; charset=utf16", "Café".encode("utf-16-le"), "Café"),
+        ("text/plain; charset=utf-16le", "Café".encode("utf-16-le"), "Café"),
+        ("text/plain; charset=utf-16-le", "Café".encode("utf-16-le"), "Café"),
+        ("text/plain; charset=utf-16be", "Café".encode("utf-16-be"), "Café"),
+        ("text/plain; charset=utf-16-be", "Café".encode("utf-16-be"), "Café"),
+        ("text/plain; charset=utf-32", "Café".encode("utf-32-le"), "Café"),
+        ("text/plain; charset=utf32", "Café".encode("utf-32-le"), "Café"),
+        ("text/plain; charset=utf-8; boundary=x", b"plain", "plain"),
+        ("text/plain; charset=", b"plain", "plain"),
+        ("text/plain; boundary=x", b"plain", "plain"),
+    ],
+)
+def test_declared_charset_is_used(media_type, data, expected):
+    content = _content.load(data, media_type)
+    assert content.media_type == "text/plain"
+    assert content.text == expected
+
+
+def test_bom_overrides_declared_charset():
+    data = "Café".encode("utf-16")
+    content = _content.load(data, "text/plain; charset=utf-8")
+    assert content.text == "Café"
+
+
+def test_undecodable_text_is_not_replaced():
+    content = _content.load(b"hello\xffworld", "text/plain")
+    with pytest.raises(ValueError, match="Could not decode") as error:
+        _ = content.text
+    assert "Next step:" in str(error.value)
+    assert "\ufffd" not in str(error.value)
+
+
+def test_unknown_charset_is_rejected():
+    content = _content.load(b"hello", "text/plain; charset=not-a-charset")
+    with pytest.raises(ValueError, match="Unknown text charset") as error:
+        _ = content.text
+    assert "Next step:" in str(error.value)
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_url_charset_decodes_legacy_text(provider, mode):
+    def handler(request):
+        return httpx.Response(
+            200,
+            content="Café".encode("latin-1"),
+            headers={"content-type": 'text/plain; charset="iso-8859-1"'},
+        )
+
+    provider.reply(handler)
+    content = await _fetch(mode, "https://example.com/note")
+    assert content.media_type == "text/plain"
+    assert content.charset == "iso-8859-1"
+    assert content.text == "Café"
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+async def test_url_utf16_bom_is_text(provider, mode):
+    def handler(request):
+        return httpx.Response(
+            200,
+            content="Total due: 120.00".encode("utf-16"),
+            headers={"content-type": "application/octet-stream"},
+        )
+
+    provider.reply(handler)
+    content = await _fetch(mode, "https://example.com/download")
+    assert content.media_type == "text/plain"
+    assert content.text == "Total due: 120.00"
+
+
+async def test_extract_sends_decoded_legacy_url_text(run, provider):
+    def page(request):
+        return httpx.Response(
+            200,
+            content="Total due: 120.00".encode("latin-1"),
+            headers={"content-type": "text/plain; charset=iso-8859-1"},
+        )
+
+    provider.reply(page, output())
+    await run(Invoice, configured(), "https://example.com/invoice.txt")
+    assert document(provider) == {"type": "input_text", "text": "Total due: 120.00"}
+
+
+def test_extract_rejects_undecodable_text_file(tmp_path):
+    path = tmp_path / "invoice.txt"
+    path.write_bytes(b"Total due: \xff")
+    with pytest.raises(ValueError, match="Could not decode"):
+        extract(Invoice, configured(), path)
+
+
+def test_split_media_type_and_header_edge_cases():
+    assert _content._split_media_type(None) == (None, None)
+    assert _content._split_media_type("; charset=utf-8") == (None, "utf-8")
+    assert _content._header_media(None) is None
+    assert _content._header_media("; charset=utf-8") is None
+    assert _content._header_media("application/octet-stream; charset=utf-8") is None
+    assert _content._header_media("TEXT/PLAIN; charset=utf-8") == "text/plain"

@@ -1,6 +1,7 @@
 """Read a source into bytes and a media type."""
 
 import base64
+import codecs
 import mimetypes
 import os
 from collections.abc import Generator
@@ -46,6 +47,18 @@ _SIGNATURES = {
     b"OggS": "audio/ogg",
 }
 _RIFF_FORMATS = {b"WEBP": "image/webp", b"WAVE": "audio/wav"}
+# Longer signatures first so a UTF-32 BOM is not read as UTF-16.
+_BOMS = (
+    (b"\x00\x00\xfe\xff", "utf-32-be"),
+    (b"\xff\xfe\x00\x00", "utf-32-le"),
+    (b"\xfe\xff", "utf-16-be"),
+    (b"\xff\xfe", "utf-16-le"),
+    (b"\xef\xbb\xbf", "utf-8-sig"),
+)
+_DECODE_HINT = (
+    "Next step: Convert the source to UTF-8, or pass media_type with the correct "
+    'charset, for example media_type="text/plain; charset=windows-1252".'
+)
 _URL_TIMEOUT_SECONDS = 30.0
 # Largest source-URL response that will be buffered. Content-Length above this
 # is rejected before the body is read. The body is always streamed, so a missing
@@ -62,6 +75,7 @@ class Content:
 
     data: bytes
     media_type: str
+    charset: str | None = None
 
     @property
     def base64(self) -> str:
@@ -85,7 +99,7 @@ class Content:
 
     @property
     def text(self) -> str:
-        return self.data.decode("utf-8", errors="replace")
+        return _decode_text(self.data, self.charset)
 
 
 def load(source: Source, media_type: str | None) -> Content:
@@ -94,6 +108,10 @@ def load(source: Source, media_type: str | None) -> Content:
     HTTP(S) URLs use a fresh client so model credentials are not sent. At most
     three redirects are followed, and only to the same host and port. Responses
     larger than ``MAX_DOWNLOAD_BYTES`` (50 MiB) are rejected.
+
+    Text is decoded from a byte order mark when one is present, otherwise from
+    a charset in ``media_type`` or the URL ``Content-Type``, otherwise as UTF-8.
+    Undecodable text raises ``ValueError`` instead of substituting characters.
     """
     if _is_url(source):
         with _fetch_errors():
@@ -141,7 +159,11 @@ def _fetch_sync(url: str, max_bytes: int) -> tuple[bytes, httpx.URL, str | None]
                     current = _redirect_target(original, history, response)
                     continue
                 response.raise_for_status()
-                return _read_sync(response, max_bytes), response.url, _header_media(response)
+                return (
+                    _read_sync(response, max_bytes),
+                    response.url,
+                    response.headers.get("content-type"),
+                )
 
 
 async def _fetch_async(url: str, max_bytes: int) -> tuple[bytes, httpx.URL, str | None]:
@@ -156,7 +178,11 @@ async def _fetch_async(url: str, max_bytes: int) -> tuple[bytes, httpx.URL, str 
                     current = _redirect_target(original, history, response)
                     continue
                 response.raise_for_status()
-                return await _read_async(response, max_bytes), response.url, _header_media(response)
+                return (
+                    await _read_async(response, max_bytes),
+                    response.url,
+                    response.headers.get("content-type"),
+                )
 
 
 def _redirect_target(
@@ -216,11 +242,29 @@ def _default_port(url: httpx.URL) -> int:
     return 80
 
 
-def _header_media(response: httpx.Response) -> str | None:
-    header = response.headers.get("content-type", "").split(";")[0].strip().lower()
-    if header in _GENERIC_TYPES:
+def _split_media_type(value: str | None) -> tuple[str | None, str | None]:
+    """Return the type and charset from a media type or Content-Type value."""
+    if value is None:
+        return None, None
+    media, _, rest = value.partition(";")
+    media = media.strip() or None
+    charset = None
+    for parameter in rest.split(";"):
+        key, separator, raw = parameter.partition("=")
+        if separator and key.strip().lower() == "charset":
+            charset = raw.strip().strip("\"'") or None
+            break
+    return media, charset
+
+
+def _header_media(header: str | None) -> str | None:
+    media, _ = _split_media_type(header)
+    if media is None:
         return None
-    return header
+    media = media.lower()
+    if media in _GENERIC_TYPES:
+        return None
+    return media
 
 
 def _read_sync(response: httpx.Response, max_bytes: int) -> bytes:
@@ -271,10 +315,12 @@ def _content(
     data: bytes, media_type: str | None, *, name: str = "", header: str | None = None
 ) -> Content:
     """Prefer the explicit type, then the file extension, the header, and the leading bytes."""
-    resolved = media_type or _type_from_name(name) or header or _sniff(data)
+    explicit_type, explicit_charset = _split_media_type(media_type)
+    _, header_charset = _split_media_type(header)
+    resolved = explicit_type or _type_from_name(name) or _header_media(header) or _sniff(data)
     if resolved is None:
         raise ValueError("Could not infer the media type; pass media_type explicitly.")
-    return Content(data, resolved)
+    return Content(data, resolved, explicit_charset or header_charset)
 
 
 def _type_from_name(name: str) -> str | None:
@@ -282,7 +328,7 @@ def _type_from_name(name: str) -> str | None:
 
 
 def _sniff(data: bytes) -> str | None:
-    """Guess a media type from the content, falling back to plain text for UTF-8."""
+    """Guess a media type from the content, falling back to plain text for a BOM or UTF-8."""
     for signature, media_type in _SIGNATURES.items():
         if data.startswith(signature):
             return media_type
@@ -290,11 +336,51 @@ def _sniff(data: bytes) -> str | None:
         return _RIFF_FORMATS.get(data[8:12])
     if data[4:8] == b"ftyp":
         return "video/mp4"
+    if _bom_encoding(data) is not None:
+        return "text/plain"
     try:
         data.decode()
     except UnicodeDecodeError:
         return None
     return "text/plain"
+
+
+def _bom_encoding(data: bytes) -> str | None:
+    for signature, encoding in _BOMS:
+        if data.startswith(signature):
+            return encoding
+    return None
+
+
+def _codec_name(charset: str) -> str:
+    label = charset.strip().strip("\"'").lower()
+    # WHATWG maps the utf-16 label to UTF-16LE when the payload has no BOM.
+    if label in {"utf-16", "utf16"}:
+        return "utf-16-le"
+    if label in {"utf-16le", "utf-16-le"}:
+        return "utf-16-le"
+    if label in {"utf-16be", "utf-16-be"}:
+        return "utf-16-be"
+    if label in {"utf-32", "utf32"}:
+        return "utf-32-le"
+    try:
+        return codecs.lookup(label).name
+    except LookupError:
+        raise ValueError(f"Unknown text charset {charset!r}.\n{_DECODE_HINT}") from None
+
+
+def _decode_text(data: bytes, charset: str | None) -> str:
+    """Decode text using a BOM, then a declared charset, then UTF-8. Never replace bytes."""
+    encoding = _bom_encoding(data) or (_codec_name(charset) if charset else "utf-8")
+    try:
+        text = data.decode(encoding)
+    except UnicodeDecodeError:
+        raise ValueError(
+            f"Could not decode the text source as {encoding}.\n{_DECODE_HINT}"
+        ) from None
+    if text.startswith("\ufeff"):
+        return text[1:]
+    return text
 
 
 @contextmanager

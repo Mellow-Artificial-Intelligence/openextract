@@ -106,7 +106,9 @@ fn test_sniff_media_types() {
         (b"RIFF\x00\x00\x00\x00AVI LIST", None),
         (b"\x00\x00\x00\x18ftypmp42", Some("video/mp4")),
         ("plain text, café".as_bytes(), Some("text/plain")),
-        (b"\xff\xfe\x00\x01", None),
+        (b"\xff\xfeC\x00a\x00f\x00\xe9\x00", Some("text/plain")),
+        (b"\x00\x00\xfe\xff\x00\x00\x00A", Some("text/plain")),
+        (b"\x80\x81\x82\xff", None),
     ];
     for (bytes, expected) in cases {
         assert_eq!(sniff(bytes), *expected);
@@ -120,7 +122,7 @@ async fn test_bytes_uninferable_and_explicit_media_type_override() {
 
     let err = extract::<Invoice>(
         configured(&server, "openai:test"),
-        b"\xff\xfe\x00\x01".as_slice(),
+        b"\x80\x81\x82\xff".as_slice(),
         None,
     )
     .await
@@ -284,7 +286,7 @@ async fn test_url_same_host_redirect_chain_is_capped() {
         .mount(&server)
         .await;
     let content = load(Source::Url(format!("{base}/s0")), None).await.unwrap();
-    assert_eq!(content.text(), "Total due: 120.00");
+    assert_eq!(content.text().unwrap(), "Total due: 120.00");
 
     // A fourth redirect is rejected and the final target is not requested.
     for (from, to) in [
@@ -402,4 +404,139 @@ async fn test_url_content_length_over_the_download_limit_is_rejected_immediately
     assert!(msg.contains("50 MiB download limit"), "{msg}");
     assert!(msg.contains("Next step:"));
     assert!(matches!(err, Error::Extraction { .. }));
+}
+
+#[tokio::test]
+async fn test_text_honors_boms_declared_charset_and_rejects_undecodable_bytes() {
+    let utf8 = load(Source::Bytes(b"Caf\xc3\xa9".to_vec()), Some("text/plain"))
+        .await
+        .unwrap();
+    assert_eq!(utf8.text().unwrap(), "Café");
+
+    let bom = load(
+        Source::Bytes(b"\xef\xbb\xbfHello".to_vec()),
+        Some("text/plain"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(bom.text().unwrap(), "Hello");
+
+    let utf16 = load(Source::Bytes("Café".encode_utf16_bom()), Some("text/plain"))
+        .await
+        .unwrap();
+    assert_eq!(utf16.media_type, "text/plain");
+    assert_eq!(utf16.text().unwrap(), "Café");
+
+    let latin1 = load(
+        Source::Bytes("Café".as_bytes_latin1()),
+        Some("text/plain; charset=iso-8859-1"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(latin1.media_type, "text/plain");
+    assert_eq!(latin1.charset.as_deref(), Some("iso-8859-1"));
+    assert_eq!(latin1.text().unwrap(), "Café");
+
+    let err = load(
+        Source::Bytes(b"hello\xffworld".to_vec()),
+        Some("text/plain"),
+    )
+    .await
+    .unwrap()
+    .text()
+    .unwrap_err();
+    assert!(matches!(err, Error::InvalidConfig(_)));
+    assert!(err.to_string().contains("Could not decode"));
+    assert!(err.to_string().contains("Next step:"));
+
+    let unknown = load(
+        Source::Bytes(b"hello".to_vec()),
+        Some("text/plain; charset=not-a-charset"),
+    )
+    .await
+    .unwrap()
+    .text()
+    .unwrap_err();
+    assert!(unknown.to_string().contains("Unknown text charset"));
+}
+
+trait EncodeUtf16Bom {
+    fn encode_utf16_bom(&self) -> Vec<u8>;
+    fn as_bytes_latin1(&self) -> Vec<u8>;
+}
+
+impl EncodeUtf16Bom for str {
+    fn encode_utf16_bom(&self) -> Vec<u8> {
+        let mut bytes = vec![0xFF, 0xFE];
+        for unit in self.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        bytes
+    }
+
+    fn as_bytes_latin1(&self) -> Vec<u8> {
+        self.chars().map(|ch| ch as u8).collect()
+    }
+}
+
+#[tokio::test]
+async fn test_url_charset_and_utf16_bom_are_decoded() {
+    let server = MockServer::start().await;
+
+    Mock::given(method("GET"))
+        .and(path("/latin1"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/plain; charset=\"iso-8859-1\"")
+                .set_body_bytes("Café".as_bytes_latin1()),
+        )
+        .mount(&server)
+        .await;
+    let latin1 = load(Source::Url(format!("{}/latin1", server.uri())), None)
+        .await
+        .unwrap();
+    assert_eq!(latin1.text().unwrap(), "Café");
+
+    Mock::given(method("GET"))
+        .and(path("/utf16"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "application/octet-stream")
+                .set_body_bytes("Total due: 120.00".encode_utf16_bom()),
+        )
+        .mount(&server)
+        .await;
+    let utf16 = load(Source::Url(format!("{}/utf16", server.uri())), None)
+        .await
+        .unwrap();
+    assert_eq!(utf16.media_type, "text/plain");
+    assert_eq!(utf16.text().unwrap(), "Total due: 120.00");
+}
+
+#[tokio::test]
+async fn test_extract_sends_decoded_legacy_url_text() {
+    let source_server = MockServer::start().await;
+    let model_server = MockServer::start().await;
+    mount_json(&model_server, 200, output("responses", None)).await;
+    Mock::given(method("GET"))
+        .and(path("/invoice.txt"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/plain; charset=iso-8859-1")
+                .set_body_bytes("Total due: 120.00".as_bytes_latin1()),
+        )
+        .mount(&source_server)
+        .await;
+
+    let _: Invoice = extract(
+        configured(&model_server, "openai:test"),
+        format!("{}/invoice.txt", source_server.uri()),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        last_document(&recorded_bodies(&model_server).await),
+        &json!({"type": "input_text", "text": "Total due: 120.00"})
+    );
 }
