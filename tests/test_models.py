@@ -30,6 +30,7 @@ KEY_HEADERS = {"anthropic": ("x-api-key", "env-key"), "gemini": ("x-goog-api-key
         ("xai:x", "chat", "https://api.x.ai/v1", "XAI_API_KEY"),
         ("cerebras:x", "chat", "https://api.cerebras.ai/v1", "CEREBRAS_API_KEY"),
         ("huggingface:x", "chat", "https://router.huggingface.co/v1", "HF_TOKEN"),
+        ("deepseek:x", "deepseek", "https://api.deepseek.com", "DEEPSEEK_API_KEY"),
         ("cohere:x", "cohere", "https://api.cohere.com/v2", "CO_API_KEY"),
     ],
 )
@@ -154,7 +155,14 @@ def test_chat_output_mode_is_explicit(mode):
 
 
 @pytest.mark.parametrize(
-    "name", ["openai:test", "google:test", "openai-decisions:test", "openrouter:typesafe/model"]
+    "name",
+    [
+        "openai:test",
+        "google:test",
+        "deepseek:test",
+        "openai-decisions:test",
+        "openrouter:typesafe/model",
+    ],
 )
 def test_output_mode_is_scoped_to_chat_and_anthropic(name):
     with pytest.raises(ValueError, match="only configurable"):
@@ -211,6 +219,7 @@ def test_invalid_endpoint_url(url):
         ("openai:test", ExtractionError, "API_KEY"),
         ("anthropic:test", ExtractionError, "API_KEY"),
         ("gemini:test", ExtractionError, "API_KEY"),
+        ("deepseek:test", ExtractionError, "API_KEY"),
         (Model("bedrock:model", api_key="key"), ExtractionError, "AWS_REGION"),
     ],
 )

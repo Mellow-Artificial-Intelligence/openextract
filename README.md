@@ -126,6 +126,7 @@ choose must support the input type and the structured output its adapter uses.
 | `google`, `google-gla`, `gemini` | `generateContent`, JSON Schema | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Text, images, PDF, audio, video, Office, OpenDocument |
 | `openrouter` | Chat Completions, [Extractions](#openrouter-extractions), or [Decisions](#decision-models), by model | `OPENROUTER_API_KEY` | Depends on the API and model |
 | `groq`, `mistral`, `xai`, `cerebras`, `huggingface` | Chat Completions, tool or JSON Schema | `GROQ_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `CEREBRAS_API_KEY`, `HF_TOKEN` | Encoded as `openai-chat`; support varies by endpoint |
+| `deepseek` | Responses, JSON Schema | `DEEPSEEK_API_KEY` | Text, PNG, JPEG, GIF, WebP |
 | `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF, including scans |
 | `cohere` | V2 Chat, JSON Schema | `CO_API_KEY` | Text, images |
 | `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF |
@@ -147,6 +148,12 @@ model that rejects an encoded input reports it as `ModelError`.
   SigV4 signing is not built in: pass your own authenticated `client` and
   `Model(..., api_key="")` to skip the key lookup.
 - **Ollama** structured output works locally; Ollama Cloud does not support it yet.
+- **DeepSeek** uses the [Responses API](https://api-docs.deepseek.com/api/create-response/)
+  with `text.format` JSON Schema. Chat Completions `response_format` accepts only
+  `text` and `json_object`, so this adapter does not send `json_schema` there.
+  The default base URL is `https://api.deepseek.com`. PDFs and Office files need
+  DeepSeek's Files API upload, which this adapter does not call; pass extracted
+  text or an image. `deepseek-flash` reads images; `deepseek-v4-pro` does not.
 
 ## Models and settings
 
@@ -174,8 +181,8 @@ invoice = extract(Invoice, model, Path("invoice.pdf"))
 
 | Option | Meaning |
 | --- | --- |
-| `api` | `responses`, `chat`, `anthropic`, `gemini`, `ollama`, `cohere`, `bedrock`, `mistral-ocr`, `openai-decisions`, `gemini-decisions`, `openrouter-decisions`, or `openrouter-extractions`. |
-| `base_url` | Includes the API version, such as `https://host/v1`. Built-in providers also read `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`, `OPENROUTER_BASE_URL`, `GROQ_BASE_URL`, `MISTRAL_BASE_URL`, `XAI_BASE_URL`, `CEREBRAS_BASE_URL`, `HF_BASE_URL`, `COHERE_BASE_URL`, `BEDROCK_BASE_URL`, and `OLLAMA_BASE_URL`. |
+| `api` | `responses`, `chat`, `anthropic`, `gemini`, `ollama`, `cohere`, `bedrock`, `mistral-ocr`, `deepseek`, `openai-decisions`, `gemini-decisions`, `openrouter-decisions`, or `openrouter-extractions`. |
+| `base_url` | Includes the API version, such as `https://host/v1`. Built-in providers also read `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`, `OPENROUTER_BASE_URL`, `GROQ_BASE_URL`, `MISTRAL_BASE_URL`, `XAI_BASE_URL`, `CEREBRAS_BASE_URL`, `HF_BASE_URL`, `DEEPSEEK_BASE_URL`, `COHERE_BASE_URL`, `BEDROCK_BASE_URL`, and `OLLAMA_BASE_URL`. DeepSeek's default is `https://api.deepseek.com`. |
 | `api_key`, `headers` | Credentials belong here, never in the URL. Explicit values win over the environment, and your headers win over generated ones. Omit `api_key` for keyless endpoints. |
 | `settings` | Generation parameters in the provider's own names. They go to the top level of the request, except Gemini (`generationConfig`, with `spreadsheetMetadata` on the input part), Ollama sampling (`settings["options"]`), and Bedrock inference (`settings["inferenceConfig"]`). Anthropic's `max_tokens` defaults to 4096. Request structure and schema fields cannot be replaced, streaming is not supported, and Decisions accept no settings. |
 | `timeout` | Seconds allowed for each model request. Defaults to 60. |

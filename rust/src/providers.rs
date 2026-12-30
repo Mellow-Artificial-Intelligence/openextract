@@ -70,6 +70,7 @@ pub(crate) fn request(
         Api::Cohere => build_cohere(model, schema, content, instructions)?,
         Api::Bedrock => build_bedrock(model, schema, content, instructions)?,
         Api::MistralOcr => build_mistral_ocr(model, schema, content, instructions)?,
+        Api::Deepseek => build_deepseek(model, schema, content, instructions)?,
         other => {
             return Err(Error::InvalidConfig(format!(
                 "Unsupported general adapter API: '{other}'."
@@ -108,7 +109,7 @@ pub(crate) fn read_output(
     payload: &Map<String, Value>,
 ) -> std::result::Result<Value, String> {
     let raw = match (model.api, model.config.output_mode) {
-        (Api::Responses, _) => read_responses(payload)?,
+        (Api::Responses | Api::Deepseek, _) => read_responses(payload)?,
         (Api::Chat, Some(OutputMode::JsonSchema)) => read_chat_json(payload)?,
         (Api::Chat, _) => read_chat(payload)?,
         (Api::Anthropic, Some(OutputMode::JsonSchema)) => read_anthropic_json(payload)?,
@@ -353,6 +354,49 @@ fn read_chat_json(payload: &Map<String, Value>) -> std::result::Result<RawOutput
         .and_then(Value::as_str)
         .ok_or_else(|| "Expected JSON text in the model response.".to_string())?;
     Ok(RawOutput::JsonText(content.to_string()))
+}
+
+fn build_deepseek(
+    model: &ResolvedModel,
+    schema: &Value,
+    content: &Content,
+    instructions: Option<&str>,
+) -> Result<(String, Map<String, Value>)> {
+    // Chat Completions accepts only json_object; Responses json_schema is the structured path.
+    let document = if content.is_text() {
+        json!({"type": "input_text", "text": content.text()})
+    } else if WEB_IMAGES.contains(&content.media_type.as_str()) {
+        json!({"type": "input_image", "image_url": content.data_uri()})
+    } else {
+        return Err(unsupported_media_error("deepseek", content));
+    };
+
+    let strict_schema = openai_strict(schema)?;
+    let mut body = Map::new();
+    body.insert("model".to_string(), Value::String(model.model_name.clone()));
+    body.insert(
+        "input".to_string(),
+        json!([{
+            "role": "user",
+            "content": [{"type": "input_text", "text": PROMPT}, document],
+        }]),
+    );
+    body.insert(
+        "text".to_string(),
+        json!({
+            "format": {
+                "type": "json_schema",
+                "name": "extract",
+                "schema": strict_schema,
+            }
+        }),
+    );
+    if let Some(instr) = instructions
+        && !instr.is_empty()
+    {
+        body.insert("instructions".to_string(), Value::String(instr.to_string()));
+    }
+    Ok(("/responses".to_string(), body))
 }
 
 fn build_cohere(

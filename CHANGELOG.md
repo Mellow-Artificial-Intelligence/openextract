@@ -9,6 +9,11 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- DeepSeek as a built-in provider (`deepseek:`) in the Python library and the
+  Rust crate. Requests use the Responses API with JSON Schema output over plain
+  HTTP. Chat Completions `json_schema` is not used, because that endpoint
+  accepts only `text` and `json_object`. Text and PNG, JPEG, GIF, and WebP
+  images are encoded; PDFs and other files are rejected locally.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io

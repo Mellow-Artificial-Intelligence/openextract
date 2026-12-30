@@ -21,11 +21,13 @@ const PDF_URI: &str = "data:application/pdf;base64,iVBORw==";
 
 fn document_part(body: &Value, api: Api) -> &Value {
     match api {
-        Api::Responses => body["input"].as_array().unwrap().last().unwrap()["content"]
-            .as_array()
-            .unwrap()
-            .last()
-            .unwrap(),
+        Api::Responses | Api::Deepseek => {
+            body["input"].as_array().unwrap().last().unwrap()["content"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()
+        }
         Api::Gemini => body["contents"].as_array().unwrap().last().unwrap()["parts"]
             .as_array()
             .unwrap()
@@ -92,6 +94,13 @@ async fn test_all_general_adapter_request_contracts() {
             "authorization",
             "bedrock",
         ),
+        (
+            Api::Deepseek,
+            "deepseek:test",
+            "/responses",
+            "authorization",
+            "responses",
+        ),
     ];
 
     for (api, name, expected_path, key_header, reply_api) in cases {
@@ -133,6 +142,12 @@ async fn test_all_general_adapter_request_contracts() {
                         .unwrap()
                         .contains("JSON")
                 );
+            }
+            if api == Api::Deepseek {
+                assert_eq!(body["text"]["format"]["type"], "json_schema");
+                assert_eq!(body["text"]["format"]["name"], "extract");
+                assert!(body.get("response_format").is_none());
+                assert!(body.get("tools").is_none());
             }
         }
     }
@@ -225,6 +240,12 @@ async fn test_media_encoding_across_general_adapters() {
             "application/pdf",
             json!({"document": {"format": "pdf", "name": "document", "source": {"bytes": PNG_B64}}}),
         ),
+        (
+            Api::Deepseek,
+            "responses",
+            "image/png",
+            json!({"type": "input_image", "image_url": PNG_URI}),
+        ),
     ];
 
     for (api, reply_api, media, expected) in cases {
@@ -269,6 +290,7 @@ async fn test_unsupported_media_and_settings_rejected_before_request() {
         Api::Ollama,
         Api::Cohere,
         Api::Bedrock,
+        Api::Deepseek,
     ] {
         let err = extract_with_options::<Invoice>(
             custom(&server, api),
@@ -799,6 +821,16 @@ async fn test_refusals_incomplete_thoughts_and_chat_natural_stop() {
             None,
             json!({"finish_reason": "MAX_TOKENS", "message": {"content": []}}),
         ),
+        (
+            Api::Deepseek,
+            None,
+            json!({"status": "incomplete", "output": []}),
+        ),
+        (
+            Api::Deepseek,
+            None,
+            json!({"status": "completed", "output": [{"type": "message", "content": [{"type": "refusal"}]}]}),
+        ),
     ];
 
     for (api, mode, payload) in flawed {
@@ -854,4 +886,38 @@ async fn test_refusals_incomplete_thoughts_and_chat_natural_stop() {
         .await
         .unwrap();
     assert_eq!(inv.total, 42.0);
+}
+
+#[tokio::test]
+async fn test_deepseek_rejects_pdf_and_keeps_responses_path() {
+    let server = MockServer::start().await;
+    let err = extract_with_options::<Invoice>(
+        configured(&server, "deepseek:deepseek-flash"),
+        b"%PDF".as_slice(),
+        ExtractOptions::new().with_media_type("application/pdf"),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, Error::InvalidConfig(_)));
+    assert!(
+        err.to_string()
+            .contains("deepseek adapter does not support")
+    );
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    mount_json(&server, 200, output("responses", None)).await;
+    let inv: Invoice = extract(
+        configured(&server, "deepseek:deepseek-flash"),
+        "Total: 42",
+        Some("Use EUR."),
+    )
+    .await
+    .unwrap();
+    assert_eq!(inv.total, 42.0);
+    let reqs = server.received_requests().await.unwrap();
+    assert_eq!(reqs[0].url.path(), "/responses");
+    let bodies = recorded_bodies(&server).await;
+    assert_eq!(bodies[0]["text"]["format"]["type"], "json_schema");
+    assert_eq!(bodies[0]["instructions"], "Use EUR.");
+    assert!(bodies[0].get("response_format").is_none());
 }
