@@ -333,7 +333,7 @@ async fn test_bedrock_rejects_unsupported_or_oversized_video() {
             "video/x-msvideo",
             "does not support video/x-msvideo video",
         ),
-        (b"", "video/mp4", "cannot be empty"),
+        (b"", "video/mp4", "The source is empty"),
         (
             &oversized,
             "video/webm",
