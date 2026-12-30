@@ -8,8 +8,10 @@ import re
 import sys
 from pathlib import Path
 
-# Bytes, about 25% above the 2.1.0 baseline on CPython 3.12 for Linux x86_64.
-LIMITS = {"wheel_bytes": 40_000, "package_bytes": 112_000, "runtime_bytes": 11_500_000}
+# Bytes on CPython 3.12 for Linux x86_64. package_bytes counts installed sources
+# plus METADATA, which embeds the README. 120,000 leaves room for the Together
+# adapter already on main and the open DeepSeek and Bedrock document changes.
+LIMITS = {"wheel_bytes": 40_000, "package_bytes": 120_000, "runtime_bytes": 11_500_000}
 # Exact names, so an added or replaced dependency needs an explicit review.
 DEPENDENCIES = {
     "direct_dependencies": ["httpx", "pydantic"],
