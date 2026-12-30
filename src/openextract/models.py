@@ -84,10 +84,7 @@ _PROVIDERS: dict[str, _Provider] = {
     "openai-chat": _Provider("chat", *_OPENAI),
     "openai-decisions": _Provider("openai-decisions", *_OPENAI),
     "anthropic": _Provider(
-        "anthropic",
-        "https://api.anthropic.com/v1",
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_BASE_URL",
+        "anthropic", "https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL"
     ),
     "google": _Provider("gemini", *_GOOGLE),
     "gemini-decisions": _Provider("gemini-decisions", *_GOOGLE),

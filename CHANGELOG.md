@@ -13,8 +13,6 @@ timing when that is known.
   uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
   reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
   locally. The key is read from `TOGETHER_API_KEY`.
-- The installed-package size cap is 112,000 bytes. `main` measures 107,235
-  bytes; this provider lands at about 110,000.
 - The README documents which adapters encode which input formats. A test fails
   when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site
@@ -41,6 +39,10 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
+- Together reuses the Chat Completions builder and readers. Installed size is
+  111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
+  and Bedrock document support can land without another emergency bump.
+  `package_bytes` includes METADATA, which embeds the README.
 - The Rust crate updates `jsonschema` from 0.29 to 0.67, with `base64` 0.23,
   `httpdate` 1.0.4, `thiserror` 2.0.24, and `tokio` 1.55. Local validation
   error messages, draft detection, and format checks stay the same. The
