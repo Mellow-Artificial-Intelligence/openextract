@@ -455,3 +455,296 @@ async fn test_cli_rejects_empty_sources_without_calling_the_model() {
 
     assert!(server.received_requests().await.unwrap().is_empty());
 }
+
+fn schema_json() -> String {
+    serde_json::to_string(&json!({
+        "type": "object",
+        "properties": {
+            "vendor": {"type": "string"},
+            "total": {"type": "number"}
+        },
+        "required": ["vendor", "total"]
+    }))
+    .unwrap()
+}
+
+#[test]
+fn test_cli_output_rejects_source_and_schema_aliases() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("invoice.txt");
+    std::fs::write(&source, "SOURCE DOCUMENT\n").unwrap();
+    let schema = dir.path().join("schema.json");
+    std::fs::write(&schema, schema_json()).unwrap();
+
+    bin()
+        .args([
+            "--print-schema",
+            "-f",
+            "total:number",
+            "--output",
+            source.to_str().unwrap(),
+            source.to_str().unwrap(),
+        ])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("input document"));
+    assert_eq!(
+        std::fs::read_to_string(&source).unwrap(),
+        "SOURCE DOCUMENT\n"
+    );
+
+    let nested = dir.path().join("nested");
+    std::fs::create_dir(&nested).unwrap();
+    let source_alias = nested.join("..").join("invoice.txt");
+    bin()
+        .current_dir(dir.path())
+        .args([
+            "--print-schema",
+            "-f",
+            "total:number",
+            "--output",
+            source_alias.to_str().unwrap(),
+            "invoice.txt",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("input document"));
+    assert_eq!(
+        std::fs::read_to_string(&source).unwrap(),
+        "SOURCE DOCUMENT\n"
+    );
+
+    bin()
+        .args([
+            "--print-schema",
+            "--schema",
+            schema.to_str().unwrap(),
+            "--output",
+            schema.to_str().unwrap(),
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("schema file"));
+    assert_eq!(std::fs::read_to_string(&schema).unwrap(), schema_json());
+
+    bin()
+        .current_dir(dir.path())
+        .args([
+            "--print-schema",
+            "--schema",
+            "@schema.json",
+            "--output",
+            "./schema.json",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("schema file"));
+    assert_eq!(std::fs::read_to_string(&schema).unwrap(), schema_json());
+}
+
+#[cfg(unix)]
+#[test]
+fn test_cli_output_rejects_symlink_and_hard_link_to_source() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("invoice.txt");
+    std::fs::write(&source, "SOURCE DOCUMENT\n").unwrap();
+
+    let symlink = dir.path().join("out-symlink.json");
+    std::os::unix::fs::symlink(&source, &symlink).unwrap();
+    bin()
+        .args([
+            "--print-schema",
+            "-f",
+            "total:number",
+            "--output",
+            symlink.to_str().unwrap(),
+            source.to_str().unwrap(),
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("input document"));
+    assert_eq!(
+        std::fs::read_to_string(&source).unwrap(),
+        "SOURCE DOCUMENT\n"
+    );
+
+    let hard = dir.path().join("out-hard.json");
+    std::fs::hard_link(&source, &hard).unwrap();
+    bin()
+        .args([
+            "--print-schema",
+            "-f",
+            "total:number",
+            "--output",
+            hard.to_str().unwrap(),
+            source.to_str().unwrap(),
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("input document"));
+    assert_eq!(
+        std::fs::read_to_string(&source).unwrap(),
+        "SOURCE DOCUMENT\n"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn test_cli_output_rejects_hard_link_to_source() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("invoice.txt");
+    std::fs::write(&source, "SOURCE DOCUMENT\n").unwrap();
+    let hard = dir.path().join("out-hard.json");
+    std::fs::hard_link(&source, &hard).unwrap();
+    bin()
+        .args([
+            "--print-schema",
+            "-f",
+            "total:number",
+            "--output",
+            hard.to_str().unwrap(),
+            source.to_str().unwrap(),
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("input document"));
+    assert_eq!(
+        std::fs::read_to_string(&source).unwrap(),
+        "SOURCE DOCUMENT\n"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_cli_output_write_is_atomic_and_preserves_permissions() {
+    let server = MockServer::start().await;
+    let extracted = json!({"vendor": "Acme Paper Co.", "total": 120.0});
+    mount_json(&server, 200, output("responses", Some(extracted.clone()))).await;
+
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("invoice.txt");
+    std::fs::write(&source, "Seller: Acme Paper Co.\nTotal due: 120.00 USD\n").unwrap();
+    let out_file = dir.path().join("result.json");
+    std::fs::write(&out_file, "{\"old\":true}\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&out_file, std::fs::Permissions::from_mode(0o640)).unwrap();
+    }
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "--base-url",
+            &server.uri(),
+            "--api-key",
+            "test-key",
+            "-f",
+            "vendor:string",
+            "-f",
+            "total:number",
+            "--output",
+            out_file.to_str().unwrap(),
+            source.to_str().unwrap(),
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty());
+
+    let written: Value =
+        serde_json::from_str(&std::fs::read_to_string(&out_file).unwrap()).unwrap();
+    assert_eq!(written, extracted);
+    assert_eq!(
+        std::fs::read_to_string(&source).unwrap(),
+        "Seller: Acme Paper Co.\nTotal due: 120.00 USD\n"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&out_file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o640);
+    }
+
+    let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".openextract-output-")
+        })
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "temporary output files were left behind"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_cli_output_collision_skips_model_call() {
+    let server = MockServer::start().await;
+    mount_json(
+        &server,
+        200,
+        output("responses", Some(json!({"total": 1.0}))),
+    )
+    .await;
+
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("invoice.txt");
+    std::fs::write(&source, "Total due: 1.00 USD\n").unwrap();
+
+    bin()
+        .args([
+            "-m",
+            "openai:gpt-6.1-sol",
+            "--base-url",
+            &server.uri(),
+            "--api-key",
+            "test-key",
+            "-f",
+            "total:number",
+            "--output",
+            source.to_str().unwrap(),
+            source.to_str().unwrap(),
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("input document"));
+
+    assert_eq!(
+        std::fs::read_to_string(&source).unwrap(),
+        "Total due: 1.00 USD\n"
+    );
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn test_cli_failed_output_write_preserves_existing_file() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempdir().unwrap();
+    let out_file = dir.path().join("result.json");
+    std::fs::write(&out_file, "PREVIOUS RESULT\n").unwrap();
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    let assert = bin()
+        .args([
+            "--print-schema",
+            "-f",
+            "total:number",
+            "--output",
+            out_file.to_str().unwrap(),
+        ])
+        .assert()
+        .code(3);
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert.stderr(predicate::str::is_empty().not());
+    assert_eq!(
+        std::fs::read_to_string(&out_file).unwrap(),
+        "PREVIOUS RESULT\n"
+    );
+}
