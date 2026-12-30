@@ -54,6 +54,8 @@ timing when that is known.
   crates.io credential fails the run without publishing.
 
 ### Fixed
+- Reading a directory path raises `IsADirectoryError` on Windows, matching
+  POSIX, instead of `PermissionError`.
 - Explicit `media_type` values are classified by the lowercase type and subtype.
   Case, surrounding space, and parameters such as `charset` no longer make a
   supported type look unsupported. The Python library and the Rust crate apply

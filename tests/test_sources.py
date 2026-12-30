@@ -2,6 +2,7 @@
 
 import asyncio
 import mimetypes
+import os
 import threading
 from pathlib import Path
 
@@ -83,6 +84,9 @@ async def test_async_unreadable_path_raises_permission_error(tmp_path):
     path.write_bytes(PDF_BYTES)
     path.chmod(0)
     try:
+        # Windows keeps owner-read after chmod(0), so the file stays readable.
+        if os.access(path, os.R_OK):
+            pytest.skip("chmod(0) does not deny reads on this platform")
         with pytest.raises(PermissionError):
             await extract_async(Invoice, configured(), path)
         with pytest.raises(PermissionError):
