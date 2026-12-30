@@ -14,6 +14,11 @@ timing when that is known.
   HTTP. Chat Completions `json_schema` is not used, because that endpoint
   accepts only `text` and `json_object`. Text and PNG, JPEG, GIF, and WebP
   images are encoded; PDFs and other files are rejected locally.
+- Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
+  MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
+  whose base64 encoding is 25 MB or larger, matching the Converse
+  [`VideoSource`](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoSource.html)
+  limit. Python now types `.3gp` and `.3gpp` files as `video/3gpp`.
 - Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
   uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
   reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
@@ -48,6 +53,8 @@ timing when that is known.
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.
   `package_bytes` includes METADATA, which embeds the README.
+- The wheel size cap is 42,000 bytes. DeepSeek plus the Bedrock video adapter
+  measure 40,172 bytes.
 - `extract_async` reads local files in a worker thread, so a slow disk read
   does not block the event loop. Missing files and other read errors still
   raise the same exceptions as `extract`. Cancelling the call while a file is

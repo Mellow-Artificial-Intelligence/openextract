@@ -89,6 +89,11 @@ async fn test_path_reading_missing_file_and_office_extensions() {
         let content = load(Source::Path(p), None).await.unwrap();
         assert_eq!(content.media_type, *media);
     }
+
+    let clip = dir.path().join("clip.3gp");
+    std::fs::write(&clip, b"\x00\x00\x00\x18ftyp3gp4").unwrap();
+    let content = load(Source::Path(clip), None).await.unwrap();
+    assert_eq!(content.media_type, "video/3gpp");
 }
 
 fn ftyp(major: &[u8], compatible: &[u8], size: Option<u32>, extra: &[u8]) -> Vec<u8> {
