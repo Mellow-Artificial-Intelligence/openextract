@@ -129,6 +129,12 @@ Check the finished release on PyPI, at
 `v<version>` (five archives and `SHA256SUMS`). `sha256sum --ignore-missing -c SHA256SUMS`
 checks the archives you downloaded.
 
+Pull requests that change `rust/`, `.github/scripts/package-cli.sh`, or
+`.github/workflows/release.yml` run the same packaging script for
+`x86_64-unknown-linux-musl`, then check the archive contents, `SHA256SUMS`,
+and `openextract --list-providers`. That job does not publish and does not
+use release secrets.
+
 ## Dependencies
 
 `[tool.uv] exclude-newer` in `pyproject.toml` refuses any package version published
