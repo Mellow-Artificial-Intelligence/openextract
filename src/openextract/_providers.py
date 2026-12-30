@@ -18,6 +18,17 @@ _INCOMPLETE = "The model response was not completed."
 _INCOMPLETE_TOOL_CALL = "The model did not complete the extraction tool call."
 _WEB_IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 _CHAT_AUDIO = {"audio/mpeg": "mp3", "audio/wav": "wav"}
+_MISTRAL_OCR_IMAGES = {
+    "image/jpeg",
+    "image/png",
+    "image/avif",
+    "image/tiff",
+    "image/gif",
+    "image/heif",
+    "image/heic",
+    "image/bmp",
+    "image/webp",
+}
 # Bedrock Converse VideoBlock formats, keyed by the media types files and URLs use.
 _BEDROCK_VIDEOS = {
     "video/mp4": "mp4",
@@ -330,12 +341,16 @@ def _read_ollama(payload: dict[str, Any]) -> Any:
 def _build_mistral_ocr(
     model: ResolvedModel, schema: Schema, content: Content, instructions: str | None
 ) -> Request:
-    if not content.is_pdf:
-        raise ValueError("The mistral-ocr adapter supports only PDF inputs.")
+    if content.is_pdf:
+        document = {"type": "document_url", "document_url": content.data_uri}
+    elif content.media_type in _MISTRAL_OCR_IMAGES:
+        document = {"type": "image_url", "image_url": content.data_uri}
+    else:
+        raise _unsupported_media_error("mistral-ocr", content)
     output = {"name": "extract", "schema": schema, "strict": True}
     return "/ocr", {
         "model": model.model_name,
-        "document": {"type": "document_url", "document_url": content.data_uri},
+        "document": document,
         "document_annotation_format": {"type": "json_schema", "json_schema": output},
         "document_annotation_prompt": f"{PROMPT}\n{instructions or ''}".strip(),
         "bbox_annotation_format": None,
