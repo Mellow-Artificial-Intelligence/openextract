@@ -127,6 +127,7 @@ choose must support the input type and the structured output its adapter uses.
 | `google`, `google-gla`, `gemini` | `generateContent`, JSON Schema | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Text, images, PDF, audio, video, Office, OpenDocument |
 | `openrouter` | Chat Completions, [Extractions](#openrouter-extractions), or [Decisions](#decision-models), by model | `OPENROUTER_API_KEY` | Depends on the API and model |
 | `groq`, `mistral`, `xai`, `cerebras`, `huggingface` | Chat Completions, tool or JSON Schema | `GROQ_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `CEREBRAS_API_KEY`, `HF_TOKEN` | Encoded as `openai-chat`; support varies by endpoint |
+| `together` | Chat Completions, JSON Schema or tool | `TOGETHER_API_KEY` | Text, images, WAV |
 | `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF, including scans |
 | `cohere` | V2 Chat, JSON Schema | `CO_API_KEY` | Text, images |
 | `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF |
@@ -148,21 +149,22 @@ Decisions models use the matching rows below.
 
 <!-- provider-input-matrix:start -->
 
-| Route | Text | PNG/JPEG/WebP | GIF | HEIC/HEIF/BMP/TIFF | Other images | PDF | MP3/WAV | Other audio | Video |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `openai` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No |
-| `openai-chat` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
-| `anthropic` | Yes | Yes | Yes | No | No | Yes | No | No | No |
-| `google` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `openrouter` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
-| `openrouter-extractions` | Yes | Yes | No | No | No | Yes | No | No | No |
-| `openrouter-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
-| `mistral-ocr` | No | No | No | No | No | Yes | No | No | No |
-| `cohere` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
-| `bedrock` | Yes | Yes | Yes | No | No | Yes | No | No | No |
-| `ollama` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
-| `openai-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
-| `gemini-decisions` | Yes | Yes | Yes | Yes | No | Yes | No | No | No |
+| Route | Text | PNG/JPEG/WebP | GIF | HEIC/HEIF/BMP/TIFF | Other images | PDF | MP3 | WAV | Other audio | Video |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `openai` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `openai-chat` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
+| `anthropic` | Yes | Yes | Yes | No | No | Yes | No | No | No | No |
+| `google` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `openrouter` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
+| `openrouter-extractions` | Yes | Yes | No | No | No | Yes | No | No | No | No |
+| `openrouter-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
+| `mistral-ocr` | No | No | No | No | No | Yes | No | No | No | No |
+| `cohere` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
+| `together` | Yes | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
+| `bedrock` | Yes | Yes | Yes | No | No | Yes | No | No | No | No |
+| `ollama` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
+| `openai-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
+| `gemini-decisions` | Yes | Yes | Yes | Yes | No | Yes | No | No | No | No |
 
 | Route | DOC/DOCX | DOTX | RTF | ODT | ODS | ODP | PPT/PPTX | XLS/XLSX |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -175,6 +177,7 @@ Decisions models use the matching rows below.
 | `openrouter-decisions` | No | No | No | No | No | No | No | No |
 | `mistral-ocr` | No | No | No | No | No | No | No | No |
 | `cohere` | No | No | No | No | No | No | No | No |
+| `together` | No | No | No | No | No | No | No | No |
 | `bedrock` | No | No | No | No | No | No | No | No |
 | `ollama` | No | No | No | No | No | No | No | No |
 | `openai-decisions` | No | No | No | No | No | No | No | No |
@@ -184,7 +187,7 @@ Decisions models use the matching rows below.
 
 `Text` includes `text/*`, JSON, XML, and JavaScript. `Other images` is any
 `image/*` type outside the named columns. `Other audio` is any `audio/*` type
-other than MP3 and WAV.
+other than MP3 and WAV. Together encodes WAV and rejects MP3.
 
 - **Strict JSON Schema** (Responses, and Chat Completions in JSON Schema mode) asks
   for every declared field, including those with defaults, and rejects open-ended
@@ -198,6 +201,8 @@ other than MP3 and WAV.
   SigV4 signing is not built in: pass your own authenticated `client` and
   `Model(..., api_key="")` to skip the key lookup.
 - **Ollama** structured output works locally; Ollama Cloud does not support it yet.
+- **Together** defaults to JSON Schema and accepts `stop` or `eos`. PDF and MP3
+  are rejected locally; WAV is encoded.
 
 ## Models and settings
 
@@ -225,14 +230,14 @@ invoice = extract(Invoice, model, Path("invoice.pdf"))
 
 | Option | Meaning |
 | --- | --- |
-| `api` | `responses`, `chat`, `anthropic`, `gemini`, `ollama`, `cohere`, `bedrock`, `mistral-ocr`, `openai-decisions`, `gemini-decisions`, `openrouter-decisions`, or `openrouter-extractions`. |
-| `base_url` | Includes the API version, such as `https://host/v1`. Built-in providers also read `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`, `OPENROUTER_BASE_URL`, `GROQ_BASE_URL`, `MISTRAL_BASE_URL`, `XAI_BASE_URL`, `CEREBRAS_BASE_URL`, `HF_BASE_URL`, `COHERE_BASE_URL`, `BEDROCK_BASE_URL`, and `OLLAMA_BASE_URL`. |
+| `api` | `responses`, `chat`, `anthropic`, `gemini`, `ollama`, `cohere`, `together`, `bedrock`, `mistral-ocr`, `openai-decisions`, `gemini-decisions`, `openrouter-decisions`, or `openrouter-extractions`. |
+| `base_url` | Includes the API version, such as `https://host/v1`. Built-in providers also read `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`, `OPENROUTER_BASE_URL`, `GROQ_BASE_URL`, `MISTRAL_BASE_URL`, `XAI_BASE_URL`, `CEREBRAS_BASE_URL`, `HF_BASE_URL`, `TOGETHER_BASE_URL`, `COHERE_BASE_URL`, `BEDROCK_BASE_URL`, and `OLLAMA_BASE_URL`. |
 | `api_key`, `headers` | Credentials belong here, never in the URL. Explicit values win over the environment, and your headers win over generated ones. Omit `api_key` for keyless endpoints. |
 | `settings` | Generation parameters in the provider's own names. They go to the top level of the request, except Gemini (`generationConfig`, with `spreadsheetMetadata` on the input part), Ollama sampling (`settings["options"]`), and Bedrock inference (`settings["inferenceConfig"]`). Anthropic's `max_tokens` defaults to 4096. Request structure and schema fields cannot be replaced, streaming is not supported, and Decisions accept no settings. |
 | `timeout` | Seconds allowed for each model request. Defaults to 60. |
 | `max_retries` | Retries for transport failures and HTTP 408, 409, 429, 500, 502, 503, and 504, with exponential backoff or `Retry-After` capped at 30 seconds. Defaults to 2. Other errors and redirects fail immediately. |
 | `validation_retries` | Retries after output that fails your schema, with feedback that omits raw values. Defaults to 1. Each attempt has its own HTTP retry budget. Refusals, truncated output, and malformed responses fail immediately. |
-| `output_mode` | `"tool"` or `"json_schema"`, for Chat Completions and Anthropic Messages. Both default to a forced tool call. |
+| `output_mode` | `"tool"` or `"json_schema"`, for Chat Completions, Together, and Anthropic Messages. Together defaults to JSON Schema; the others default to a forced tool call. |
 
 OpenRouter serves Decisions and Extractions from `/api/alpha`. An
 `OPENROUTER_BASE_URL` ending in `/api/v1` is translated for them; an explicit
