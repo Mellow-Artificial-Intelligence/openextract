@@ -86,6 +86,7 @@ or a URL.
 
 `extract` and `extract_async` take the same arguments:
 `(schema, model, source, instructions=None, *, media_type=None, client=None, include_metadata=False)`.
+`extract_async` fetches source URLs and reads local files without blocking the event loop.
 
 | Argument | Meaning |
 | --- | --- |
