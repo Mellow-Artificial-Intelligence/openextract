@@ -11,6 +11,11 @@ timing when that is known.
 ### Added
 - Bedrock Converse sends DOC, DOCX, XLS, and XLSX as document blocks, matching
   the formats the API accepts. PPT, PPTX, and OpenDocument stay unsupported.
+- Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
+  MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
+  whose base64 encoding is 25 MB or larger, matching the Converse
+  [`VideoSource`](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoSource.html)
+  limit. Python now types `.3gp` and `.3gpp` files as `video/3gpp`.
 - Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
   uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
   reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
@@ -41,6 +46,9 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
+- The wheel size cap is 41,000 bytes. `main` with Bedrock video measures 39,818
+  bytes; this branch measures 39,939. Installed package size is 113,994 bytes,
+  under the 120,000-byte package cap.
 - Together reuses the Chat Completions builder and readers. Installed size is
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.

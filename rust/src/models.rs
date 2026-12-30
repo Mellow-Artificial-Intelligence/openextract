@@ -464,7 +464,7 @@ const PROVIDERS: &[ProviderInfo] = &[
         base_url: "",
         key_env: Some("AWS_BEARER_TOKEN_BEDROCK"),
         url_env: "BEDROCK_BASE_URL",
-        inputs: "Text, PNG, JPEG, GIF, WebP, PDF, DOC, DOCX, XLS, XLSX (needs AWS_REGION)",
+        inputs: "Text, PNG, JPEG, GIF, WebP, PDF, DOC, DOCX, XLS, XLSX, MP4, MOV, MKV, WebM, 3GP, FLV, MPEG, MPG, WMV (needs AWS_REGION)",
     },
 ];
 
