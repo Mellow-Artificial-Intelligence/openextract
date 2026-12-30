@@ -50,6 +50,9 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
+- Validation retries reuse the loaded source encoding and adapted request schema
+  from the first attempt. Request bodies stay the same, and the cached encoding
+  is dropped when the extraction finishes.
 - Together reuses the Chat Completions builder and readers. Installed size is
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.
