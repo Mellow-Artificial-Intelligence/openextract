@@ -9,6 +9,13 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- The standalone Rust CLI can write shell completion scripts generated from its
+  clap definition: `openextract --completions bash|zsh|fish|powershell`.
+  `elvish` is also accepted. Completions do not require a model, schema, or API
+  key. Existing flags and arguments are unchanged.
+- Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
+  for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
+  are sent as `image_url`; PDFs still use `document_url`.
 - An opt-in invoice extraction eval (`scripts/eval_invoices.py`) scores the
   frozen fixtures field by field using the existing live harness models.
   Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
@@ -38,6 +45,10 @@ timing when that is known.
   stay on the manual `exclude-newer` embargo.
 - Python CI runs the offline test suite on `macos-latest` and `windows-latest`
   as well as Ubuntu. Lint and the package smoke job stay on Ubuntu.
+- Rust CI measures line coverage with `cargo llvm-cov` on Ubuntu and fails
+  below 85%. The floor sits slightly under the 86.69% measured after tests for
+  schema validation, `--field` shorthand, CLI usage errors, and typed
+  OpenRouter metadata.
 - Pull requests that change the Rust crate, CLI packaging script, or release
   workflow build a Linux musl CLI archive, check its contents and checksum,
   and run the packaged binary. The check does not publish and needs no secrets.
@@ -49,10 +60,28 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
+- Validation retries reuse the loaded source encoding and adapted request schema
+  from the first attempt. Request bodies stay the same, and the cached encoding
+  is dropped when the extraction finishes.
 - Together reuses the Chat Completions builder and readers. Installed size is
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.
   `package_bytes` includes METADATA, which embeds the README.
+- The wheel size cap is 42,000 bytes. Current `main` measures 39,818 bytes.
+  Charset and BOM decoding measures 40,305 bytes.
+- Text sources are decoded from a byte order mark when one is present, then
+  from a charset declared on `media_type` or the URL `Content-Type`, then as
+  UTF-8. Invalid sequences raise `ValueError` in Python and `InvalidConfig` in
+  Rust instead of being replaced with U+FFFD. UTF-16 and UTF-32 files that
+  start with a BOM are recognized as text. Pass
+  `media_type="text/plain; charset=windows-1252"` (or the matching charset)
+  for legacy encodings that have no BOM. Rust `Content` now stores the
+  declared `charset`, and `Content::text()` returns `Result` so a decode
+  failure cannot be ignored.
+- The Rust crate updates `jsonschema` from 0.29 to 0.67, with `base64` 0.23,
+  `httpdate` 1.0.4, `thiserror` 2.0.24, and `tokio` 1.55. Local validation
+  error messages, draft detection, and format checks stay the same. The
+  minimum supported Rust version remains 1.88.
 - `extract_async` reads local files in a worker thread, so a slow disk read
   does not block the event loop. Missing files and other read errors still
   raise the same exceptions as `extract`. Cancelling the call while a file is
@@ -79,8 +108,6 @@ timing when that is known.
   brands in both the Python library and the Rust crate. Those files share the
   MP4 container, so leading-byte detection previously labeled them `video/mp4`.
   Other `ftyp` files stay `video/mp4`.
-
-### Fixed
 - The Rust CLI writes `--output` through a temporary file and rename, so a
   failed write no longer truncates an existing result file. `--output` is
   rejected when it refers to the input document or schema file, including
