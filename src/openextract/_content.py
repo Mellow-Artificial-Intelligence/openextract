@@ -239,8 +239,17 @@ def _default_port(url: httpx.URL) -> int:
     return 80
 
 
+def _media_type_essence(media_type: str) -> str:
+    """Return the lowercase type/subtype used to classify a media type.
+
+    RFC 9110 media types are case-insensitive. Parameters such as ``charset``
+    do not change the type, so they are dropped before classification.
+    """
+    return media_type.split(";", 1)[0].strip().lower()
+
+
 def _header_media(response: httpx.Response) -> str | None:
-    header = response.headers.get("content-type", "").split(";")[0].strip().lower()
+    header = _media_type_essence(response.headers.get("content-type", ""))
     if header in _GENERIC_TYPES:
         return None
     return header
@@ -324,7 +333,7 @@ def _content(
     resolved = media_type or _type_from_name(name) or header or _sniff(data)
     if resolved is None:
         raise ValueError("Could not infer the media type; pass media_type explicitly.")
-    return Content(data, resolved)
+    return Content(data, _media_type_essence(resolved))
 
 
 def _type_from_name(name: str) -> str | None:
