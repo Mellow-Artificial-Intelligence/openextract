@@ -57,6 +57,9 @@ timing when that is known.
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.
   `package_bytes` includes METADATA, which embeds the README.
+- The wheel size cap is 42,000 bytes. Main measures 40,082 bytes after Mistral
+  OCR image formats and validation-retry reuse. The installed-package and
+  runtime caps are unchanged.
 - `extract_async` reads local files in a worker thread, so a slow disk read
   does not block the event loop. Missing files and other read errors still
   raise the same exceptions as `extract`. Cancelling the call while a file is
