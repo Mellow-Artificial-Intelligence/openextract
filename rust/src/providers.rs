@@ -27,6 +27,24 @@ const MISTRAL_OCR_IMAGES: &[&str] = &[
     "image/bmp",
     "image/webp",
 ];
+// Bedrock Converse VideoBlock formats, keyed by the media types files and URLs use.
+const BEDROCK_VIDEOS: &[(&str, &str)] = &[
+    ("video/mp4", "mp4"),
+    ("video/x-m4v", "mp4"),
+    ("video/quicktime", "mov"),
+    ("video/x-matroska", "mkv"),
+    ("video/mkv", "mkv"),
+    ("video/webm", "webm"),
+    ("video/3gpp", "three_gp"),
+    ("video/x-flv", "flv"),
+    ("video/flv", "flv"),
+    ("video/mpeg", "mpeg"),
+    ("video/mpg", "mpg"),
+    ("video/x-ms-wmv", "wmv"),
+];
+// VideoSource: inline video is a base64 string shorter than 25 MB.
+const BEDROCK_VIDEO_ENCODED_LIMIT: usize = 25 * 1024 * 1024;
+const BEDROCK_VIDEO_FORMATS: &str = "MKV, MOV, MP4, WebM, 3GP, FLV, MPEG, MPG, or WMV";
 
 const GEMINI_OUTPUT_SETTINGS: &[&str] = &[
     "responseMimeType",
@@ -903,6 +921,8 @@ fn build_bedrock(
         json!({"image": {"format": image_format, "source": {"bytes": content.base64()}}})
     } else if content.is_pdf() {
         json!({"document": {"format": "pdf", "name": "document", "source": {"bytes": content.base64()}}})
+    } else if content.media_type.starts_with("video/") {
+        bedrock_video(content)?
     } else {
         return Err(unsupported_media_error("bedrock", content));
     };
@@ -956,6 +976,33 @@ fn read_bedrock(payload: &Map<String, Value>) -> std::result::Result<RawOutput, 
         Value::String(s) => Ok(RawOutput::JsonText(s.clone())),
         _ => Err("The model returned no structured output.".to_string()),
     }
+}
+
+fn bedrock_video_format(media_type: &str) -> Option<&'static str> {
+    BEDROCK_VIDEOS
+        .iter()
+        .find_map(|(media, format)| (*media == media_type).then_some(*format))
+}
+
+fn bedrock_video(content: &Content) -> Result<Value> {
+    let Some(video_format) = bedrock_video_format(&content.media_type) else {
+        return Err(Error::InvalidConfig(format!(
+            "The bedrock adapter does not support {} video inputs. Use {BEDROCK_VIDEO_FORMATS}.",
+            content.media_type
+        )));
+    };
+    if content.data.is_empty() {
+        return Err(Error::InvalidConfig(
+            "Bedrock Converse inline video cannot be empty.".to_string(),
+        ));
+    }
+    if content.data.len().div_ceil(3).saturating_mul(4) >= BEDROCK_VIDEO_ENCODED_LIMIT {
+        return Err(Error::InvalidConfig(
+            "Bedrock Converse inline video must be smaller than 25 MB after base64 encoding."
+                .to_string(),
+        ));
+    }
+    Ok(json!({"video": {"format": video_format, "source": {"bytes": content.base64()}}}))
 }
 
 fn chat_document(content: &Content, api: &str) -> Result<Value> {

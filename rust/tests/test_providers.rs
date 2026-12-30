@@ -250,6 +250,12 @@ async fn test_media_encoding_across_general_adapters() {
             "application/pdf",
             json!({"document": {"format": "pdf", "name": "document", "source": {"bytes": PNG_B64}}}),
         ),
+        (
+            Api::Bedrock,
+            "bedrock",
+            "video/mp4",
+            json!({"video": {"format": "mp4", "source": {"bytes": PNG_B64}}}),
+        ),
     ];
 
     for (api, reply_api, media, expected) in cases {
@@ -281,6 +287,92 @@ async fn test_media_encoding_across_general_adapters() {
     let bodies = recorded_bodies(&server).await;
     assert_eq!(bodies[0]["model"], "llama3:latest");
     assert_eq!(bodies[0]["messages"][0]["images"], json!([PNG_B64]));
+}
+
+#[tokio::test]
+async fn test_bedrock_encodes_supported_inline_video() {
+    let cases = [
+        ("video/mp4", "mp4"),
+        ("video/x-m4v", "mp4"),
+        ("video/quicktime", "mov"),
+        ("video/x-matroska", "mkv"),
+        ("video/mkv", "mkv"),
+        ("video/webm", "webm"),
+        ("video/3gpp", "three_gp"),
+        ("video/x-flv", "flv"),
+        ("video/flv", "flv"),
+        ("video/mpeg", "mpeg"),
+        ("video/mpg", "mpg"),
+        ("video/x-ms-wmv", "wmv"),
+    ];
+    for (media, format) in cases {
+        let server = MockServer::start().await;
+        mount_json(&server, 200, output("bedrock", None)).await;
+        let _: Invoice = extract_with_options(
+            custom(&server, Api::Bedrock),
+            b"\x89PNG".as_slice(),
+            ExtractOptions::new().with_media_type(media),
+        )
+        .await
+        .unwrap();
+        let bodies = recorded_bodies(&server).await;
+        assert_eq!(
+            document_part(&bodies[0], Api::Bedrock),
+            &json!({"video": {"format": format, "source": {"bytes": PNG_B64}}}),
+            "media {media}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_bedrock_rejects_unsupported_or_oversized_video() {
+    let server = MockServer::start().await;
+    let oversized = vec![b'x'; 19_660_798];
+    let cases: [(&[u8], &str, &str); 3] = [
+        (
+            b"file",
+            "video/x-msvideo",
+            "does not support video/x-msvideo video",
+        ),
+        (b"", "video/mp4", "cannot be empty"),
+        (
+            &oversized,
+            "video/webm",
+            "smaller than 25 MB after base64 encoding",
+        ),
+    ];
+    for (data, media, needle) in cases {
+        let err = extract_with_options::<Invoice>(
+            custom(&server, Api::Bedrock),
+            data,
+            ExtractOptions::new().with_media_type(media),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::InvalidConfig(_)));
+        assert!(err.to_string().contains(needle), "{err}");
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn test_bedrock_accepts_inline_video_just_under_the_encoded_limit() {
+    let server = MockServer::start().await;
+    mount_json(&server, 200, output("bedrock", None)).await;
+    let _: Invoice = extract_with_options(
+        custom(&server, Api::Bedrock),
+        vec![b'x'; 19_660_797],
+        ExtractOptions::new().with_media_type("video/mp4"),
+    )
+    .await
+    .unwrap();
+    let bodies = recorded_bodies(&server).await;
+    let video = &document_part(&bodies[0], Api::Bedrock)["video"];
+    assert_eq!(video["format"], "mp4");
+    assert_eq!(
+        video["source"]["bytes"].as_str().unwrap().len(),
+        25 * 1024 * 1024 - 4
+    );
 }
 
 #[tokio::test]

@@ -12,6 +12,11 @@ timing when that is known.
 - Mistral OCR (`api="mistral-ocr"`) accepts the image formats Mistral documents
   for `/v1/ocr`: JPEG, PNG, AVIF, TIFF, GIF, HEIF, HEIC, BMP, and WebP. Images
   are sent as `image_url`; PDFs still use `document_url`.
+- Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
+  MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
+  whose base64 encoding is 25 MB or larger, matching the Converse
+  [`VideoSource`](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoSource.html)
+  limit. Python now types `.3gp` and `.3gpp` files as `video/3gpp`.
 - Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
   uses Chat Completions JSON Schema by default, accepts `stop` and `eos` finish
   reasons, and encodes text, images, and WAV. PDF and MP3 inputs are rejected
