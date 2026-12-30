@@ -135,6 +135,56 @@ choose must support the input type and the structured output its adapter uses.
 An input type the adapter cannot encode raises `ValueError` before any request. A
 model that rejects an encoded input reports it as `ModelError`.
 
+### Input formats
+
+`Yes` means the adapter encodes that media type and sends a request. `No` means
+it raises `ValueError` first. The selected model may still reject an encoded
+input. `openai-responses` uses the `openai` row. `google-gla` and `gemini` use
+the `google` row. `groq`, `mistral`, `xai`, `cerebras`, and `huggingface` use
+the `openai-chat` encoding. `mistral` with `api="mistral-ocr"` is the
+`mistral-ocr` row. OpenRouter chat models use `openrouter`; Extractions and
+Decisions models use the matching rows below.
+
+<!-- provider-input-matrix:start -->
+
+| Route | Text | PNG/JPEG/WebP | GIF | HEIC/HEIF/BMP/TIFF | Other images | PDF | MP3/WAV | Other audio | Video |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `openai` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No |
+| `openai-chat` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
+| `anthropic` | Yes | Yes | Yes | No | No | Yes | No | No | No |
+| `google` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `openrouter` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | No | No |
+| `openrouter-extractions` | Yes | Yes | No | No | No | Yes | No | No | No |
+| `openrouter-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `mistral-ocr` | No | No | No | No | No | Yes | No | No | No |
+| `cohere` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `bedrock` | Yes | Yes | Yes | No | No | Yes | No | No | No |
+| `ollama` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `openai-decisions` | Yes | Yes | Yes | Yes | Yes | No | No | No | No |
+| `gemini-decisions` | Yes | Yes | Yes | Yes | No | Yes | No | No | No |
+
+| Route | DOC/DOCX | DOTX | RTF | ODT | ODS | ODP | PPT/PPTX | XLS/XLSX |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `openai` | Yes | No | Yes | Yes | No | No | Yes | Yes |
+| `openai-chat` | No | No | No | No | No | No | No | No |
+| `anthropic` | No | No | No | No | No | No | No | No |
+| `google` | Yes | Yes | No | Yes | Yes | Yes | Yes | Yes |
+| `openrouter` | No | No | No | No | No | No | No | No |
+| `openrouter-extractions` | No | No | No | No | No | No | No | No |
+| `openrouter-decisions` | No | No | No | No | No | No | No | No |
+| `mistral-ocr` | No | No | No | No | No | No | No | No |
+| `cohere` | No | No | No | No | No | No | No | No |
+| `bedrock` | No | No | No | No | No | No | No | No |
+| `ollama` | No | No | No | No | No | No | No | No |
+| `openai-decisions` | No | No | No | No | No | No | No | No |
+| `gemini-decisions` | No | No | No | No | No | No | No | No |
+
+<!-- provider-input-matrix:end -->
+
+`Text` includes `text/*`, JSON, XML, and JavaScript. `Other images` is any
+`image/*` type outside the named columns. `Other audio` is any `audio/*` type
+other than MP3 and WAV.
+
 - **Strict JSON Schema** (Responses, and Chat Completions in JSON Schema mode) asks
   for every declared field, including those with defaults, and rejects open-ended
   dictionaries. Use a tool-calling model with `Model(..., api="chat")` for those.

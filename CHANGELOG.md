@@ -9,6 +9,8 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- The README documents which adapters encode which input formats. A test fails
+  when that matrix drifts from the implementation.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io
@@ -25,10 +27,16 @@ timing when that is known.
 - A weekly Dependency audit workflow scans the locked Rust and Python graphs
   for known security advisories. Dependabot also opens grouped weekly pull
   requests for Cargo updates under `rust/`.
+- Python CI runs the offline test suite against the minimum `httpx` and
+  `pydantic` versions declared in `pyproject.toml`, on Python 3.12 and 3.13.
+  The job reads those floors from the package metadata.
 
 ### Changed
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
+- The release workflow now requires the `CARGO_REGISTRY_TOKEN` repository
+  secret before publishing to PyPI or creating the GitHub release. A missing
+  crates.io credential fails the run without publishing.
 
 ### Security
 - Locked `serde`, `serde_core`, and `serde_derive` move from yanked 1.0.229 to
