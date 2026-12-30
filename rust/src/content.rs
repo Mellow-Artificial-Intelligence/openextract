@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use encoding_rs::{Encoding, UTF_8};
 use reqwest::redirect::Policy;
 use url::Url;
 
@@ -125,6 +126,8 @@ impl From<&[u8]> for Source {
 pub struct Content {
     pub data: Vec<u8>,
     pub media_type: String,
+    /// Charset from `media_type` or the URL `Content-Type`, if one was declared.
+    pub charset: Option<String>,
     encoded_base64: OnceLock<String>,
 }
 
@@ -142,6 +145,7 @@ impl Content {
         Self {
             data,
             media_type: media_type.into(),
+            charset: None,
             encoded_base64: OnceLock::new(),
         }
     }
@@ -171,8 +175,12 @@ impl Content {
         self.media_type == "application/pdf"
     }
 
-    pub fn text(&self) -> Cow<'_, str> {
-        String::from_utf8_lossy(&self.data)
+    /// Decode the source as text.
+    ///
+    /// A byte order mark wins, then [`Self::charset`], then UTF-8. Invalid
+    /// sequences are errors rather than replacement characters.
+    pub fn text(&self) -> Result<Cow<'_, str>> {
+        decode_text(&self.data, self.charset.as_deref())
     }
 }
 
@@ -190,6 +198,10 @@ pub fn document_extension(media_type: &str) -> Option<&'static str> {
 /// and only to the same host and port (an `http` to `https` upgrade on the
 /// default ports is allowed). Responses larger than [`MAX_DOWNLOAD_BYTES`] are rejected from
 /// `Content-Length` when that header is present, and by a streaming cap in every case.
+///
+/// Text is decoded from a byte order mark when one is present, otherwise from a
+/// charset in `media_type` or the URL `Content-Type`, otherwise as UTF-8.
+/// Undecodable text is [`Error::InvalidConfig`].
 pub async fn load(source: Source, media_type: Option<&str>) -> Result<Content> {
     match source {
         Source::Url(url) => load_url(&url, media_type, MAX_DOWNLOAD_BYTES).await,
@@ -218,17 +230,38 @@ fn build_content(
     name: &str,
     header: Option<&str>,
 ) -> Result<Content> {
+    let (_, explicit_charset) = split_media_type(media_type);
+    let (_, header_charset) = split_media_type(header);
     let resolved = media_type
         .map(str::to_string)
         .or_else(|| type_from_name(name))
-        .or_else(|| header.map(str::to_string))
+        .or_else(|| header_media(header))
         .or_else(|| sniff(&data).map(str::to_string))
         .ok_or_else(|| {
             Error::InvalidConfig(
                 "Could not infer the media type; pass media_type explicitly.".to_string(),
             )
         })?;
-    Ok(Content::new(data, media_type_essence(&resolved)))
+    let mut content = Content::new(data, media_type_essence(&resolved));
+    content.charset = explicit_charset.or(header_charset).map(str::to_string);
+    Ok(content)
+}
+
+fn split_media_type(value: Option<&str>) -> (Option<&str>, Option<&str>) {
+    let Some(value) = value else {
+        return (None, None);
+    };
+    let mut parts = value.split(';');
+    let media = parts.next().map(str::trim).filter(|part| !part.is_empty());
+    let charset = parts.find_map(|parameter| {
+        let (key, raw) = parameter.split_once('=')?;
+        if !key.trim().eq_ignore_ascii_case("charset") {
+            return None;
+        }
+        let charset = raw.trim().trim_matches(|c| c == '"' || c == '\'');
+        (!charset.is_empty()).then_some(charset)
+    });
+    (media, charset)
 }
 
 /// Return the lowercase type/subtype used to classify a media type.
@@ -244,6 +277,15 @@ fn media_type_essence(media_type: &str) -> String {
         .to_ascii_lowercase()
 }
 
+fn header_media(header: Option<&str>) -> Option<String> {
+    let media = media_type_essence(header?);
+    if GENERIC_TYPES.contains(&media.as_str()) {
+        None
+    } else {
+        Some(media)
+    }
+}
+
 fn type_from_name(name: &str) -> Option<String> {
     let ext = Path::new(name)
         .extension()
@@ -257,7 +299,7 @@ fn type_from_name(name: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Guess a media type from leading bytes, falling back to `text/plain` for valid UTF-8.
+/// Guess a media type from leading bytes, falling back to `text/plain` for a BOM or valid UTF-8.
 pub fn sniff(data: &[u8]) -> Option<&'static str> {
     const SIGNATURES: &[(&[u8], &str)] = &[
         (b"%PDF", "application/pdf"),
@@ -283,10 +325,207 @@ pub fn sniff(data: &[u8]) -> Option<&'static str> {
     if data.get(4..8) == Some(b"ftyp") {
         return Some(iso_bmff_media_type(data));
     }
-    if std::str::from_utf8(data).is_ok() {
+    if bom_encoding(data).is_some() || std::str::from_utf8(data).is_ok() {
         return Some("text/plain");
     }
     None
+}
+
+const DECODE_HINT: &str = "Next step: Convert the source to UTF-8, or pass media_type with the \
+correct charset, for example media_type=\"text/plain; charset=windows-1252\".";
+
+fn bom_encoding(data: &[u8]) -> Option<TextEncoding> {
+    // Longer signatures first so a UTF-32 BOM is not read as UTF-16.
+    if data.starts_with(&[0x00, 0x00, 0xFE, 0xFF]) {
+        Some(TextEncoding::Utf32Be)
+    } else if data.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) {
+        Some(TextEncoding::Utf32Le)
+    } else if data.starts_with(&[0xFE, 0xFF]) {
+        Some(TextEncoding::Utf16Be)
+    } else if data.starts_with(&[0xFF, 0xFE]) {
+        Some(TextEncoding::Utf16Le)
+    } else if data.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        Some(TextEncoding::Utf8)
+    } else {
+        None
+    }
+}
+
+fn bom_len(encoding: TextEncoding, data: &[u8]) -> usize {
+    match encoding {
+        TextEncoding::Utf32Be | TextEncoding::Utf32Le
+            if data.starts_with(&[0x00, 0x00, 0xFE, 0xFF])
+                || data.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) =>
+        {
+            4
+        }
+        TextEncoding::Utf16Be | TextEncoding::Utf16Le
+            if data.starts_with(&[0xFE, 0xFF]) || data.starts_with(&[0xFF, 0xFE]) =>
+        {
+            2
+        }
+        TextEncoding::Utf8 if data.starts_with(&[0xEF, 0xBB, 0xBF]) => 3,
+        _ => 0,
+    }
+}
+
+#[derive(Clone, Copy)]
+enum TextEncoding {
+    Utf8,
+    Utf16Le,
+    Utf16Be,
+    Utf32Le,
+    Utf32Be,
+    Latin1,
+    Ascii,
+    Legacy(&'static Encoding),
+}
+
+fn encoding_for_charset(charset: Option<&str>) -> Result<TextEncoding> {
+    let Some(charset) = charset else {
+        return Ok(TextEncoding::Utf8);
+    };
+    let label = charset.trim().trim_matches(|c| c == '"' || c == '\'');
+    if label.eq_ignore_ascii_case("utf-32")
+        || label.eq_ignore_ascii_case("utf32")
+        || label.eq_ignore_ascii_case("utf-32le")
+        || label.eq_ignore_ascii_case("utf-32-le")
+    {
+        return Ok(TextEncoding::Utf32Le);
+    }
+    if label.eq_ignore_ascii_case("utf-32be") || label.eq_ignore_ascii_case("utf-32-be") {
+        return Ok(TextEncoding::Utf32Be);
+    }
+    if label.eq_ignore_ascii_case("utf-16")
+        || label.eq_ignore_ascii_case("utf16")
+        || label.eq_ignore_ascii_case("utf-16le")
+        || label.eq_ignore_ascii_case("utf-16-le")
+    {
+        return Ok(TextEncoding::Utf16Le);
+    }
+    if label.eq_ignore_ascii_case("utf-16be") || label.eq_ignore_ascii_case("utf-16-be") {
+        return Ok(TextEncoding::Utf16Be);
+    }
+    // Keep ISO-8859-1 and ASCII distinct from WHATWG's windows-1252 aliases.
+    if label.eq_ignore_ascii_case("iso-8859-1")
+        || label.eq_ignore_ascii_case("iso8859-1")
+        || label.eq_ignore_ascii_case("latin1")
+        || label.eq_ignore_ascii_case("latin-1")
+        || label.eq_ignore_ascii_case("l1")
+    {
+        return Ok(TextEncoding::Latin1);
+    }
+    if label.eq_ignore_ascii_case("ascii")
+        || label.eq_ignore_ascii_case("us-ascii")
+        || label.eq_ignore_ascii_case("ascii-us")
+    {
+        return Ok(TextEncoding::Ascii);
+    }
+    match Encoding::for_label(label.as_bytes()) {
+        Some(encoding) if encoding != encoding_rs::REPLACEMENT => {
+            if encoding == UTF_8 {
+                Ok(TextEncoding::Utf8)
+            } else if encoding == encoding_rs::UTF_16LE {
+                Ok(TextEncoding::Utf16Le)
+            } else if encoding == encoding_rs::UTF_16BE {
+                Ok(TextEncoding::Utf16Be)
+            } else {
+                Ok(TextEncoding::Legacy(encoding))
+            }
+        }
+        _ => Err(Error::InvalidConfig(format!(
+            "Unknown text charset {charset:?}.\n{DECODE_HINT}"
+        ))),
+    }
+}
+
+fn decode_text<'a>(data: &'a [u8], charset: Option<&str>) -> Result<Cow<'a, str>> {
+    let encoding = bom_encoding(data).map_or_else(|| encoding_for_charset(charset), Ok)?;
+    let payload = &data[bom_len(encoding, data)..];
+    let decoded = match encoding {
+        TextEncoding::Utf8 => std::str::from_utf8(payload)
+            .map(Cow::Borrowed)
+            .map_err(|_| decode_error("utf-8"))?,
+        TextEncoding::Utf16Le => Cow::Owned(decode_utf16(payload, true)?),
+        TextEncoding::Utf16Be => Cow::Owned(decode_utf16(payload, false)?),
+        TextEncoding::Utf32Le => Cow::Owned(decode_utf32(payload, true)?),
+        TextEncoding::Utf32Be => Cow::Owned(decode_utf32(payload, false)?),
+        TextEncoding::Latin1 => Cow::Owned(payload.iter().map(|&byte| char::from(byte)).collect()),
+        TextEncoding::Ascii => {
+            if !payload.is_ascii() {
+                return Err(decode_error("ascii"));
+            }
+            Cow::Borrowed(std::str::from_utf8(payload).expect("ASCII is valid UTF-8"))
+        }
+        TextEncoding::Legacy(encoding) => encoding
+            .decode_without_bom_handling_and_without_replacement(payload)
+            .ok_or_else(|| decode_error(encoding.name()))?,
+    };
+    Ok(match decoded {
+        Cow::Borrowed(text) => Cow::Borrowed(text.strip_prefix('\u{feff}').unwrap_or(text)),
+        Cow::Owned(text) => Cow::Owned(text.strip_prefix('\u{feff}').unwrap_or(&text).to_string()),
+    })
+}
+
+fn decode_utf16(data: &[u8], little_endian: bool) -> Result<String> {
+    let (chunks, remainder) = data.as_chunks::<2>();
+    if !remainder.is_empty() {
+        return Err(decode_error(if little_endian {
+            "utf-16-le"
+        } else {
+            "utf-16-be"
+        }));
+    }
+    let units = chunks.iter().map(|chunk| {
+        if little_endian {
+            u16::from_le_bytes(*chunk)
+        } else {
+            u16::from_be_bytes(*chunk)
+        }
+    });
+    char::decode_utf16(units)
+        .collect::<std::result::Result<String, _>>()
+        .map_err(|_| {
+            decode_error(if little_endian {
+                "utf-16-le"
+            } else {
+                "utf-16-be"
+            })
+        })
+}
+
+fn decode_utf32(data: &[u8], little_endian: bool) -> Result<String> {
+    let (chunks, remainder) = data.as_chunks::<4>();
+    if !remainder.is_empty() {
+        return Err(decode_error(if little_endian {
+            "utf-32-le"
+        } else {
+            "utf-32-be"
+        }));
+    }
+    let mut text = String::new();
+    for chunk in chunks {
+        let unit = if little_endian {
+            u32::from_le_bytes(*chunk)
+        } else {
+            u32::from_be_bytes(*chunk)
+        };
+        let ch = char::from_u32(unit).ok_or_else(|| {
+            decode_error(if little_endian {
+                "utf-32-le"
+            } else {
+                "utf-32-be"
+            })
+        })?;
+        text.push(ch);
+    }
+    Ok(text)
+}
+
+fn decode_error(encoding: &str) -> Error {
+    Error::InvalidConfig(format!(
+        "Could not decode the text source as {encoding}.\n{DECODE_HINT}"
+    ))
 }
 
 /// Major and compatible brands in an ISO-BMFF `ftyp` box.
@@ -368,14 +607,13 @@ async fn load_url(url: &str, media_type: Option<&str>, max_bytes: u64) -> Result
         });
     }
     let final_path = response.url().path().to_string();
-    let header_type = response
+    let header = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .map(media_type_essence)
-        .filter(|h| !GENERIC_TYPES.contains(&h.as_str()));
+        .map(str::to_string);
     let bytes = read_capped_body(response, max_bytes).await?;
-    build_content(bytes, media_type, &final_path, header_type.as_deref())
+    build_content(bytes, media_type, &final_path, header.as_deref())
 }
 
 /// Why a redirect target is refused, if it is.
@@ -692,6 +930,157 @@ mod tests {
             .expect("Content-Length was not rejected before the body")
             .unwrap_err();
         assert!(err.to_string().contains("32 bytes download limit"));
+    }
+
+    #[test]
+    fn split_media_type_reads_charset_and_ignores_empty_values() {
+        assert_eq!(split_media_type(None), (None, None));
+        assert_eq!(
+            split_media_type(Some("text/plain; charset=\"iso-8859-1\"")),
+            (Some("text/plain"), Some("iso-8859-1"))
+        );
+        assert_eq!(
+            split_media_type(Some("text/plain; charset=")),
+            (Some("text/plain"), None)
+        );
+        assert_eq!(
+            split_media_type(Some("text/plain; boundary=x; charset=utf-8")),
+            (Some("text/plain"), Some("utf-8"))
+        );
+        assert_eq!(
+            split_media_type(Some("; charset=utf-8")),
+            (None, Some("utf-8"))
+        );
+        assert_eq!(
+            header_media(Some("TEXT/PLAIN; charset=utf-8")).as_deref(),
+            Some("text/plain")
+        );
+        assert_eq!(header_media(Some("application/octet-stream")), None);
+        assert_eq!(header_media(None), None);
+        assert_eq!(header_media(Some("; charset=utf-8")), None);
+    }
+
+    #[test]
+    fn decode_text_covers_unicode_charsets_and_failures() {
+        assert_eq!(decode_text(b"", None).unwrap(), "");
+        assert_eq!(
+            decode_text("Café".encode_utf16_be_bom().as_slice(), Some("utf-8")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf32_le().as_slice(), None).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf32_be_bom().as_slice(), None).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf16_le().as_slice(), Some("utf-16")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf16_le().as_slice(), Some("utf16")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf16_le().as_slice(), Some("utf-16le")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf16_be().as_slice(), Some("utf-16be")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf16_be().as_slice(), Some("utf-16-be")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf32_le_nobom().as_slice(), Some("utf-32")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf32_le_nobom().as_slice(), Some("utf32")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf32_le_nobom().as_slice(), Some("utf-32le")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf32_be().as_slice(), Some("utf-32-be")).unwrap(),
+            "Café"
+        );
+        assert_eq!(
+            decode_text("Café".encode_utf32_be().as_slice(), Some("utf-32be")).unwrap(),
+            "Café"
+        );
+        assert_eq!(decode_text(&[0x80], Some("windows-1252")).unwrap(), "€");
+        assert_eq!(decode_text(&[0x80], Some("iso-8859-1")).unwrap(), "\u{80}");
+        assert_eq!(decode_text(&[0x80], Some("latin-1")).unwrap(), "\u{80}");
+        assert_eq!(decode_text(&[0x80], Some("latin1")).unwrap(), "\u{80}");
+        assert_eq!(decode_text(&[0x80], Some("iso8859-1")).unwrap(), "\u{80}");
+        assert_eq!(decode_text(&[0x80], Some("l1")).unwrap(), "\u{80}");
+        assert_eq!(decode_text(b"plain", Some("ascii")).unwrap(), "plain");
+        assert_eq!(decode_text(b"plain", Some("ascii-us")).unwrap(), "plain");
+        assert!(decode_text(&[0xFF], Some("utf-16")).is_err());
+        assert!(decode_text(&[0x00, 0xD8], Some("utf-16-le")).is_err());
+        assert!(decode_text(&[0xD8, 0x00], Some("utf-16-be")).is_err());
+        assert!(decode_text(&[0x00, 0x00, 0x00], Some("utf-32")).is_err());
+        assert!(decode_text(&[0x00, 0x00, 0x11, 0x00], Some("utf-32-le")).is_err());
+        assert!(decode_text(&[0x00, 0x11, 0x00, 0x00], Some("utf-32-be")).is_err());
+        assert!(decode_text(&[0x81], Some("utf-8")).is_err());
+        assert!(decode_text(b"hello", Some("replacement")).is_err());
+        assert!(decode_text(b"\xff", Some("us-ascii")).is_err());
+        // A leftover U+FEFF after a charset decode is stripped.
+        assert_eq!(
+            decode_text(&[0xFF, 0xFE, 0x43, 0x00], Some("utf-16-le")).unwrap(),
+            "C"
+        );
+    }
+
+    trait EncodeSamples {
+        fn encode_utf16_le(&self) -> Vec<u8>;
+        fn encode_utf16_be(&self) -> Vec<u8>;
+        fn encode_utf16_be_bom(&self) -> Vec<u8>;
+        fn encode_utf32_le(&self) -> Vec<u8>;
+        fn encode_utf32_le_nobom(&self) -> Vec<u8>;
+        fn encode_utf32_be(&self) -> Vec<u8>;
+        fn encode_utf32_be_bom(&self) -> Vec<u8>;
+    }
+
+    impl EncodeSamples for str {
+        fn encode_utf16_le(&self) -> Vec<u8> {
+            self.encode_utf16().flat_map(u16::to_le_bytes).collect()
+        }
+        fn encode_utf16_be(&self) -> Vec<u8> {
+            self.encode_utf16().flat_map(u16::to_be_bytes).collect()
+        }
+        fn encode_utf16_be_bom(&self) -> Vec<u8> {
+            let mut bytes = vec![0xFE, 0xFF];
+            bytes.extend(self.encode_utf16_be());
+            bytes
+        }
+        fn encode_utf32_le_nobom(&self) -> Vec<u8> {
+            self.chars()
+                .flat_map(|ch| (ch as u32).to_le_bytes())
+                .collect()
+        }
+        fn encode_utf32_le(&self) -> Vec<u8> {
+            let mut bytes = vec![0xFF, 0xFE, 0x00, 0x00];
+            bytes.extend(self.encode_utf32_le_nobom());
+            bytes
+        }
+        fn encode_utf32_be(&self) -> Vec<u8> {
+            self.chars()
+                .flat_map(|ch| (ch as u32).to_be_bytes())
+                .collect()
+        }
+        fn encode_utf32_be_bom(&self) -> Vec<u8> {
+            let mut bytes = vec![0x00, 0x00, 0xFE, 0xFF];
+            bytes.extend(self.encode_utf32_be());
+            bytes
+        }
     }
 
     #[test]

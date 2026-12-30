@@ -183,7 +183,7 @@ fn build_responses(
     schema_cache: &OnceLock<Value>,
 ) -> Result<(String, Map<String, Value>)> {
     let document = if content.is_text() {
-        json!({"type": "input_text", "text": content.text()})
+        json!({"type": "input_text", "text": content.text()?})
     } else if content.is_image() {
         json!({"type": "input_image", "image_url": content.data_uri()})
     } else if let Some(ext) = responses_document_extension(&content.media_type) {
@@ -401,7 +401,7 @@ fn build_deepseek(
 ) -> Result<(String, Map<String, Value>)> {
     // Chat Completions accepts only json_object; Responses json_schema is the structured path.
     let document = if content.is_text() {
-        json!({"type": "input_text", "text": content.text()})
+        json!({"type": "input_text", "text": content.text()?})
     } else if WEB_IMAGES.contains(&content.media_type.as_str()) {
         json!({"type": "input_image", "image_url": content.data_uri()})
     } else {
@@ -570,7 +570,7 @@ fn read_together_tool(payload: &Map<String, Value>) -> std::result::Result<RawOu
 
 fn together_document(content: &Content) -> Result<Value> {
     if content.is_text() {
-        return Ok(text_block(&content.text()));
+        return Ok(text_block(content.text()?.as_ref()));
     }
     if content.is_image() {
         return Ok(json!({"type": "image_url", "image_url": {"url": content.data_uri()}}));
@@ -638,7 +638,7 @@ fn build_anthropic(
     schema_cache: &OnceLock<Value>,
 ) -> Result<(String, Map<String, Value>)> {
     let document = if content.is_text() {
-        text_block(&content.text())
+        text_block(content.text()?.as_ref())
     } else if content.is_pdf() || WEB_IMAGES.contains(&content.media_type.as_str()) {
         let kind = if content.is_pdf() {
             "document"
@@ -772,7 +772,7 @@ fn build_gemini(
         let mut m = Map::new();
         m.insert(
             "text".to_string(),
-            Value::String(content.text().into_owned()),
+            Value::String(content.text()?.into_owned()),
         );
         m
     } else if media.starts_with("image/")
@@ -875,7 +875,7 @@ fn build_ollama(
     if content.is_text() {
         message.insert(
             "content".to_string(),
-            Value::String(format!("{PROMPT}\n\n{}", content.text())),
+            Value::String(format!("{PROMPT}\n\n{}", content.text()?)),
         );
     } else if content.is_image() {
         message.insert("content".to_string(), Value::String(PROMPT.to_string()));
@@ -964,7 +964,7 @@ fn build_bedrock(
     instructions: Option<&str>,
 ) -> Result<(String, Map<String, Value>)> {
     let document = if content.is_text() {
-        json!({"text": content.text()})
+        json!({"text": content.text()?})
     } else if WEB_IMAGES.contains(&content.media_type.as_str()) {
         let image_format = content.media_type.split('/').nth(1).unwrap_or("png");
         json!({"image": {"format": image_format, "source": {"bytes": content.base64()}}})
@@ -1056,7 +1056,7 @@ fn bedrock_video(content: &Content) -> Result<Value> {
 
 fn chat_document(content: &Content, api: &str) -> Result<Value> {
     if content.is_text() {
-        return Ok(text_block(&content.text()));
+        return Ok(text_block(content.text()?.as_ref()));
     }
     if content.is_image() {
         return Ok(json!({"type": "image_url", "image_url": {"url": content.data_uri()}}));

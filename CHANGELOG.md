@@ -64,6 +64,15 @@ timing when that is known.
   `package_bytes` includes METADATA, which embeds the README.
 - The wheel size cap is 42,000 bytes. DeepSeek plus the current `main` adapters
   measure 40,434 bytes.
+- Text sources are decoded from a byte order mark when one is present, then
+  from a charset declared on `media_type` or the URL `Content-Type`, then as
+  UTF-8. Invalid sequences raise `ValueError` in Python and `InvalidConfig` in
+  Rust instead of being replaced with U+FFFD. UTF-16 and UTF-32 files that
+  start with a BOM are recognized as text. Pass
+  `media_type="text/plain; charset=windows-1252"` (or the matching charset)
+  for legacy encodings that have no BOM. Rust `Content` now stores the
+  declared `charset`, and `Content::text()` returns `Result` so a decode
+  failure cannot be ignored.
 - `extract_async` reads local files in a worker thread, so a slow disk read
   does not block the event loop. Missing files and other read errors still
   raise the same exceptions as `extract`. Cancelling the call while a file is
