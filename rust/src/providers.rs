@@ -15,7 +15,6 @@ const TOOL_DESCRIPTION: &str = "Return the extracted information.";
 const INCOMPLETE: &str = "The model response was not completed.";
 const INCOMPLETE_TOOL_CALL: &str = "The model did not complete the extraction tool call.";
 const WEB_IMAGES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
-// Mistral OCR image formats from https://docs.mistral.ai/resources/known-limitations
 const MISTRAL_OCR_IMAGES: &[&str] = &[
     "image/jpeg",
     "image/png",

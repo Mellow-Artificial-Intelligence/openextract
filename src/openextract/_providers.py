@@ -18,7 +18,6 @@ _INCOMPLETE = "The model response was not completed."
 _INCOMPLETE_TOOL_CALL = "The model did not complete the extraction tool call."
 _WEB_IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 _CHAT_AUDIO = {"audio/mpeg": "mp3", "audio/wav": "wav"}
-# Mistral OCR image formats from https://docs.mistral.ai/resources/known-limitations
 _MISTRAL_OCR_IMAGES = {
     "image/jpeg",
     "image/png",
