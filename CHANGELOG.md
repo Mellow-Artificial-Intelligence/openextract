@@ -32,6 +32,10 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
+- The Rust crate updates `jsonschema` from 0.29 to 0.67, with `base64` 0.23,
+  `httpdate` 1.0.4, `thiserror` 2.0.24, and `tokio` 1.55. Local validation
+  error messages, draft detection, and format checks stay the same. The
+  minimum supported Rust version remains 1.88.
 - `extract_async` reads local files in a worker thread, so a slow disk read
   does not block the event loop. Missing files and other read errors still
   raise the same exceptions as `extract`. Cancelling the call while a file is
