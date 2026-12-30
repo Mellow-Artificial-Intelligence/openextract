@@ -13,6 +13,9 @@ timing when that is known.
   clap definition: `openextract --completions bash|zsh|fish|powershell`.
   `elvish` is also accepted. Completions do not require a model, schema, or API
   key. Existing flags and arguments are unchanged.
+- An opt-in invoice extraction eval (`scripts/eval_invoices.py`) scores the
+  frozen fixtures field by field using the existing live harness models.
+  Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
 - Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
   MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
   whose base64 encoding is 25 MB or larger, matching the Converse
