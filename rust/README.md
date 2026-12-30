@@ -6,6 +6,8 @@ Every provider is called over plain HTTP (using `rustls`, with zero provider SDK
 
 Source URLs are fetched by a separate client that does not send model credentials. It follows at most three redirects, and only to the same host and port (an `http` to `https` upgrade on the default ports is allowed). Downloads are capped at 50 MiB: `Content-Length` is checked before the body is read, and the body is streamed so a missing or short header cannot bypass the cap.
 
+Text is decoded from a byte order mark when one is present, then from a charset on `media_type` or the URL `Content-Type`, then as UTF-8. Undecodable text is an error rather than a string with replacement characters. Legacy encodings can be named with `media_type`, for example `text/plain; charset=windows-1252`.
+
 The crate version in `Cargo.toml` tracks the Python package version in `pyproject.toml`. CI compares them and fails when they differ. The minimum supported Rust version is 1.88 (`let` chains; 1.85 does not compile this crate or its `wiremock` dev-dependency). `rust-toolchain.toml` pins the toolchain used for formatting and Clippy.
 
 ## Install

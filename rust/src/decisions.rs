@@ -98,7 +98,7 @@ fn build_openrouter(
 ) -> Result<Map<String, Value>> {
     require_text_or_image(content)?;
     let document = if content.is_text() {
-        Value::String(content.text().into_owned())
+        Value::String(content.text()?.into_owned())
     } else {
         json!({"type": "image_url", "image_url": {"url": content.data_uri()}})
     };
@@ -126,7 +126,7 @@ fn build_gemini(
     check_gemini_limits(fields)?;
 
     let document = if content.is_text() {
-        json!({"type": "text", "text": content.text()})
+        json!({"type": "text", "text": content.text()?})
     } else if content.is_pdf() || GEMINI_IMAGES.contains(&content.media_type.as_str()) {
         let kind = if content.is_pdf() {
             "document"
@@ -171,7 +171,7 @@ fn build_openai(
         .collect();
 
     let document = if content.is_text() {
-        json!({"type": "input_text", "text": content.text()})
+        json!({"type": "input_text", "text": content.text()?})
     } else {
         json!({"type": "input_image", "image_url": content.data_uri()})
     };
