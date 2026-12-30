@@ -35,6 +35,10 @@ timing when that is known.
 - Validation retries reuse the loaded source encoding and adapted request schema
   from the first attempt. Request bodies stay the same, and the cached encoding
   is dropped when the extraction finishes.
+- `extract_async` reads local files in a worker thread, so a slow disk read
+  does not block the event loop. Missing files and other read errors still
+  raise the same exceptions as `extract`. Cancelling the call while a file is
+  being read raises `CancelledError` without waiting for the read to finish.
 - Vulnerability reports go to GitHub private vulnerability reporting
   (Security, then Report a vulnerability) instead of maintainer email.
 - The release workflow now requires the `CARGO_REGISTRY_TOKEN` repository
