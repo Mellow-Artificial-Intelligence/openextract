@@ -55,6 +55,10 @@ timing when that is known.
   and the Rust crate. These failures still fail immediately without a validation
   retry. Error messages omit candidate text, finish messages, and other document
   content.
+- HEIC, HEIF, AVIF, and M4A files are classified from their ISO-BMFF `ftyp`
+  brands in both the Python library and the Rust crate. Those files share the
+  MP4 container, so leading-byte detection previously labeled them `video/mp4`.
+  Other `ftyp` files stay `video/mp4`.
 
 ### Security
 - After the release build jobs finish, separate jobs sign GitHub artifact
