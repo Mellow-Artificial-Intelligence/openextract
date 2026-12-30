@@ -86,10 +86,8 @@ class Content:
         return f"data:{self.media_type};base64,{self.base64}"
 
     def reuse[T](self, key: str, build: Callable[[], T]) -> T:
-        cache = self.__dict__.setdefault("_cache", {})
-        if key not in cache:
-            cache[key] = build()
-        return cache[key]
+        c = self.__dict__.setdefault("_c", {})
+        return c[key] if key in c else c.setdefault(key, build())
 
     @property
     def is_text(self) -> bool:

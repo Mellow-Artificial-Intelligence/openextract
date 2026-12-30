@@ -239,7 +239,7 @@ invoice = extract(Invoice, model, Path("invoice.pdf"))
 | `settings` | Generation parameters in the provider's own names. They go to the top level of the request, except Gemini (`generationConfig`, with `spreadsheetMetadata` on the input part), Ollama sampling (`settings["options"]`), and Bedrock inference (`settings["inferenceConfig"]`). Anthropic's `max_tokens` defaults to 4096. Request structure and schema fields cannot be replaced, streaming is not supported, and Decisions accept no settings. |
 | `timeout` | Seconds allowed for each model request. Defaults to 60. |
 | `max_retries` | Retries for transport failures and HTTP 408, 409, 429, 500, 502, 503, and 504, with exponential backoff or `Retry-After` capped at 30 seconds. Defaults to 2. Other errors and redirects fail immediately. |
-| `validation_retries` | Retries after output that fails your schema, with feedback that omits raw values. Defaults to 1. Each attempt has its own HTTP retry budget. Retries reuse the first attempt's source encoding and schema. Refusals, truncated output, and malformed responses fail immediately. |
+| `validation_retries` | Retries after output that fails your schema, with feedback that omits raw values. Defaults to 1. Each attempt has its own HTTP retry budget. Refusals, truncated output, and malformed responses fail immediately. |
 | `output_mode` | `"tool"` or `"json_schema"`, for Chat Completions, Together, and Anthropic Messages. Together defaults to JSON Schema; the others default to a forced tool call. |
 
 OpenRouter serves Decisions and Extractions from `/api/alpha`. An
