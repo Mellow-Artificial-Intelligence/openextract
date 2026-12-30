@@ -13,6 +13,123 @@ fn bin() -> Command {
     Command::new(env!("CARGO_BIN_EXE_openextract"))
 }
 
+fn completion_stdout(shell: &str) -> String {
+    let assert = bin()
+        .args(["--completions", shell])
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("OPENEXTRACT_MODEL")
+        .assert()
+        .success()
+        .stderr(predicate::str::is_empty());
+    String::from_utf8(assert.get_output().stdout.clone()).unwrap()
+}
+
+fn assert_completion_script(shell: &str, markers: &[&str]) {
+    let script = completion_stdout(shell);
+    assert!(
+        !script.trim().is_empty(),
+        "{shell} completion script should not be empty"
+    );
+    assert!(
+        serde_json::from_str::<Value>(&script).is_err(),
+        "{shell} completions are a shell script, not JSON"
+    );
+    for marker in markers {
+        assert!(
+            script.contains(marker),
+            "{shell} completions should contain {marker:?}"
+        );
+    }
+}
+
+#[test]
+fn test_shell_completions_generated_from_cli_definition() {
+    assert_completion_script(
+        "bash",
+        &[
+            "openextract",
+            "--model",
+            "--field",
+            "--schema",
+            "--list-providers",
+            "--completions",
+        ],
+    );
+    assert_completion_script(
+        "zsh",
+        &[
+            "#compdef openextract",
+            "--model",
+            "--field",
+            "--schema",
+            "--list-providers",
+            "--completions",
+        ],
+    );
+    assert_completion_script(
+        "fish",
+        &[
+            "complete -c openextract",
+            "model",
+            "field",
+            "schema",
+            "list-providers",
+            "completions",
+        ],
+    );
+    assert_completion_script(
+        "powershell",
+        &[
+            "Register-ArgumentCompleter",
+            "openextract",
+            "model",
+            "field",
+            "schema",
+            "list-providers",
+            "completions",
+        ],
+    );
+    assert_completion_script("elvish", &["openextract", "model", "field"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn test_bash_completions_parse_as_bash() {
+    let script = completion_stdout("bash");
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("openextract.bash");
+    std::fs::write(&path, script).unwrap();
+    let status = std::process::Command::new("bash")
+        .args(["-n", path.to_str().unwrap()])
+        .status()
+        .expect("bash is required to syntax-check generated completions");
+    assert!(
+        status.success(),
+        "generated bash completions failed bash -n"
+    );
+}
+
+#[test]
+fn test_shell_completions_reject_unknown_shell_and_appear_in_help() {
+    bin()
+        .args(["--completions", "tcsh"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("invalid value"))
+        .stderr(predicate::str::contains("tcsh"));
+
+    bin()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("--completions"))
+        .stdout(predicate::str::contains("bash"))
+        .stdout(predicate::str::contains("zsh"))
+        .stdout(predicate::str::contains("fish"))
+        .stdout(predicate::str::contains("powershell"));
+}
+
 #[test]
 fn test_list_providers_outputs_valid_json() {
     let assert = bin()

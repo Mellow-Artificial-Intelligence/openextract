@@ -37,8 +37,9 @@ openextract -m openai:gpt-6.1-sol \
   invoice.pdf
 ```
 
-Stdout is JSON. Diagnostics go to stderr. Exit codes and the library crate are
-in [rust/README.md](https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/rust/README.md).
+Stdout is JSON, except `--help`, `--version`, and `--completions`. Diagnostics
+go to stderr. Exit codes, shell completions, and the library crate are in
+[rust/README.md](https://github.com/Mellow-Artificial-Intelligence/openextract/blob/main/rust/README.md).
 
 crates.io and prebuilt release binaries come with the next release. v2.5.0 has
 neither, and this page does not link to them.

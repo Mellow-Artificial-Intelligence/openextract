@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{CommandFactory, Parser, ValueHint};
+use clap_complete::aot::Shell;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -18,7 +19,8 @@ use openextract::{
     version,
     about = "Extract structured JSON from documents, images, audio, video, URLs, and text using LLMs.",
     long_about = "Extract structured JSON from documents, images, audio, video, URLs, and text using LLMs.\n\n\
-        Stdout receives valid JSON only; diagnostics and errors are written to stderr.\n\
+        Stdout receives valid JSON only, except --help, --version, and --completions.\n\
+        Diagnostics and errors are written to stderr.\n\
         Exit codes: 0=ok, 2=config/usage, 3=env/io/fetch, 4=provider/http, 5=validation/refusal.",
     after_help = "EXAMPLES:\n  \
         # Quick extraction with --field shorthand from a local PDF\n  \
@@ -30,12 +32,14 @@ use openextract::{
         # Closed-set Decisions API\n  \
         openextract -m openai-decisions:gpt-6-luna -f 'doc_type:enum(invoice,receipt,contract)' -f is_paid:bool receipt.png\n\n  \
         # Inspect configured providers and environment keys\n  \
-        openextract --list-providers"
+        openextract --list-providers\n\n  \
+        # Generate shell completions from this CLI definition\n  \
+        openextract --completions bash"
 )]
 struct Cli {
     /// Source file path, http(s):// URL, or '-' (default: read from stdin).
     /// Use --text to pass literal document text directly.
-    #[arg(value_name = "SOURCE")]
+    #[arg(value_name = "SOURCE", value_hint = ValueHint::AnyPath)]
     source: Option<String>,
 
     /// Pass literal UTF-8 document text directly (never interpreted as a file path or URL).
@@ -47,7 +51,7 @@ struct Cli {
     model: Option<String>,
 
     /// JSON Schema as a file path, '@path', inline JSON object '{...}', or '-' for stdin.
-    #[arg(short, long, conflicts_with = "fields")]
+    #[arg(short, long, conflicts_with = "fields", value_hint = ValueHint::AnyPath)]
     schema: Option<String>,
 
     /// Shorthand field spec: NAME[:TYPE][?][=DESCRIPTION] (repeatable).
@@ -109,7 +113,7 @@ struct Cli {
     compact: bool,
 
     /// Write JSON output to a file instead of stdout.
-    #[arg(short, long, value_name = "FILE")]
+    #[arg(short, long, value_name = "FILE", value_hint = ValueHint::FilePath)]
     output: Option<PathBuf>,
 
     /// Print the resolved JSON Schema (from --schema or --field) and exit without calling a model.
@@ -119,6 +123,11 @@ struct Cli {
     /// List built-in providers, APIs, env vars, and which API keys are set, then exit.
     #[arg(long)]
     list_providers: bool,
+
+    /// Write a shell completion script generated from this CLI definition and exit.
+    /// Supported shells: bash, zsh, fish, powershell, elvish.
+    #[arg(long, value_name = "SHELL", value_enum)]
+    completions: Option<Shell>,
 }
 
 #[derive(Serialize)]
@@ -146,6 +155,10 @@ async fn main() -> ExitCode {
 }
 
 async fn run(cli: Cli) -> Result<()> {
+    if let Some(shell) = cli.completions {
+        return write_completions(shell);
+    }
+
     if cli.list_providers {
         let list: Vec<ProviderStatus> = builtin_providers()
             .iter()
@@ -328,6 +341,15 @@ fn write_json(value: &Value, compact: bool, output_path: Option<&std::path::Path
             println!("{serialized}");
         }
     }
+    Ok(())
+}
+
+fn write_completions(shell: Shell) -> Result<()> {
+    let mut cmd = Cli::command();
+    let mut buf = Vec::new();
+    // `generate` sets the bin name that shell generators require.
+    clap_complete::aot::generate(shell, &mut cmd, "openextract", &mut buf);
+    io::stdout().write_all(&buf)?;
     Ok(())
 }
 

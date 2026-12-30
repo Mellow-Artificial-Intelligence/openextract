@@ -9,6 +9,10 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- The standalone Rust CLI can write shell completion scripts generated from its
+  clap definition: `openextract --completions bash|zsh|fish|powershell`.
+  `elvish` is also accepted. Completions do not require a model, schema, or API
+  key. Existing flags and arguments are unchanged.
 - The README (and the PyPI long description it feeds) and the docs site
   introduce the Rust CLI: `cargo install --path rust`, a field example, and a
   link to `rust/README.md`. A Rust CI badge sits with the Python one. crates.io

@@ -69,7 +69,7 @@ tar -xzf "${ASSET}"
 
 ## CLI Usage (for AI Agents & Shell Workflows)
 
-Stdout always emits **valid JSON only**; diagnostics and `Next step:` hints go to stderr.
+Stdout always emits **valid JSON only**, except `--help`, `--version`, and `--completions`; diagnostics and `Next step:` hints go to stderr.
 
 Exit codes:
 - `0`: Success
@@ -85,6 +85,29 @@ openextract --list-providers
 ```
 
 Returns a JSON array showing every built-in provider prefix, HTTP API, supported input formats, and whether its API key environment variable is currently set (without printing any secrets).
+
+### Shell completions
+
+`--completions SHELL` writes a completion script generated from the current CLI definition, so flags stay in sync with `--help`. Supported shells: `bash`, `zsh`, `fish`, `powershell`. `elvish` is also accepted. Redirect stdout into the location your shell loads:
+
+```bash
+# bash
+openextract --completions bash > ~/.local/share/bash-completion/completions/openextract
+
+# zsh (directory must be on $fpath)
+mkdir -p ~/.zfunc
+openextract --completions zsh > ~/.zfunc/_openextract
+
+# fish
+mkdir -p ~/.config/fish/completions
+openextract --completions fish > ~/.config/fish/completions/openextract.fish
+
+# PowerShell (current session)
+openextract --completions powershell | Out-String | Invoke-Expression
+# Or append the script to $PROFILE to load it in every session.
+```
+
+Regenerate the script after upgrading `openextract`. `--completions` does not need a model, schema, or API key.
 
 ### Quick extraction with `--field` shorthand
 
