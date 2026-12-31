@@ -511,6 +511,68 @@ async fn test_cli_decisions_openrouter_metadata_and_advanced_flags() {
     assert_eq!(reqs[0].headers.get("x-trace").unwrap(), "trace-1");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_cli_rejects_empty_sources_without_calling_the_model() {
+    let server = MockServer::start().await;
+    mount_json(&server, 200, output("responses", None)).await;
+    let dir = tempdir().unwrap();
+    let empty_file = dir.path().join("empty.txt");
+    std::fs::write(&empty_file, b"").unwrap();
+
+    let common = [
+        "-m",
+        "openai:gpt-6.1-sol",
+        "--base-url",
+        &server.uri(),
+        "--api-key",
+        "test-key",
+        "-f",
+        "total:number",
+    ];
+
+    bin()
+        .args(common)
+        .arg(empty_file.to_str().unwrap())
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("The source is empty"));
+
+    bin()
+        .args(common)
+        .args(["--text", ""])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("The source is empty"));
+
+    bin()
+        .args(common)
+        .args(["--text", "  \n"])
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("The source is empty"));
+
+    bin()
+        .args(common)
+        .write_stdin("")
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("The source is empty"));
+
+    bin()
+        .args(common)
+        .write_stdin("  \n")
+        .assert()
+        .code(2)
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::contains("The source is empty"));
+
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
 fn schema_json() -> String {
     serde_json::to_string(&json!({
         "type": "object",

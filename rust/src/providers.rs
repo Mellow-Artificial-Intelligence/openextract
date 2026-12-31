@@ -1040,11 +1040,6 @@ fn bedrock_video(content: &Content) -> Result<Value> {
             content.media_type
         )));
     };
-    if content.data.is_empty() {
-        return Err(Error::InvalidConfig(
-            "Bedrock Converse inline video cannot be empty.".to_string(),
-        ));
-    }
     if content.data.len().div_ceil(3).saturating_mul(4) >= BEDROCK_VIDEO_ENCODED_LIMIT {
         return Err(Error::InvalidConfig(
             "Bedrock Converse inline video must be smaller than 25 MB after base64 encoding."

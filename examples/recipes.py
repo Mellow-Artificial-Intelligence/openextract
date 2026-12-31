@@ -166,7 +166,7 @@ async def extract_long_pdf(
 
 
 def main() -> None:
-    text = (Path(__file__).parent / "fixtures/invoice.txt").read_text()
+    text = (Path(__file__).parent / "fixtures/invoice.txt").read_text(encoding="utf-8")
     notes, failed = asyncio.run(
         extract_long_text(text, "openai:gpt-6.1-sol", chunk_size=80, limit=2)
     )

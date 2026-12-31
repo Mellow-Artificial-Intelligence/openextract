@@ -237,7 +237,7 @@ def test_unsupported_media_is_rejected_before_any_request(provider, api):
     "media_type,data,match",
     [
         ("video/x-msvideo", b"file", "does not support video/x-msvideo video"),
-        ("video/mp4", b"", "cannot be empty"),
+        ("video/mp4", b"", "The source is empty"),
         ("video/webm", b"x" * 19_660_798, "smaller than 25 MB after base64 encoding"),
     ],
 )

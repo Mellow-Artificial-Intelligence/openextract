@@ -25,8 +25,9 @@ timing when that is known.
   frozen fixtures field by field using the existing live harness models.
   Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
 - Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
-  MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
-  whose base64 encoding is 25 MB or larger, matching the Converse
+  MPG, and WMV. Empty clips are rejected before any model request. The adapter
+  rejects other video types and payloads whose base64 encoding is 25 MB or
+  larger, matching the Converse
   [`VideoSource`](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoSource.html)
   limit. Python now types `.3gp` and `.3gpp` files as `video/3gpp`.
 - Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
@@ -48,6 +49,8 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Python CI runs the offline test suite on `macos-latest` and `windows-latest`
+  as well as Ubuntu. Lint and the package smoke job stay on Ubuntu.
 - Rust CI measures line coverage with `cargo llvm-cov` on Ubuntu and fails
   below 85%. The floor sits slightly under the 86.69% measured after tests for
   schema validation, `--field` shorthand, CLI usage errors, and typed
@@ -63,6 +66,11 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
+- Empty sources are rejected before any model request in the Python library
+  and the Rust crate/CLI. A source is empty when the loaded content has no
+  bytes, or when text is only whitespace. Non-text payloads with any bytes
+  are still sent. Python raises `ValueError`; Rust returns `InvalidConfig`
+  (CLI exit code `2`).
 - Validation retries reuse the loaded source encoding and adapted request schema
   from the first attempt. Request bodies stay the same, and the cached encoding
   is dropped when the extraction finishes.
@@ -96,6 +104,8 @@ timing when that is known.
   crates.io credential fails the run without publishing.
 
 ### Fixed
+- Reading a directory path raises `IsADirectoryError` on Windows, matching
+  POSIX, instead of `PermissionError`.
 - Explicit `media_type` values are classified by the lowercase type and subtype.
   Case, surrounding space, and parameters such as `charset` no longer make a
   supported type look unsupported. The Python library and the Rust crate apply

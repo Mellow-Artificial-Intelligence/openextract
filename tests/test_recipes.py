@@ -25,7 +25,7 @@ def _load_recipes():
 
 
 recipes = _load_recipes()
-FIXTURE = (ROOT / "examples/fixtures/invoice.txt").read_text()
+FIXTURE = (ROOT / "examples/fixtures/invoice.txt").read_text(encoding="utf-8")
 
 
 def test_split_text_rejects_bad_sizes_and_keeps_every_character():

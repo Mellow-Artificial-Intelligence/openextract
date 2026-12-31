@@ -427,8 +427,6 @@ def _bedrock_video(content: Content) -> dict[str, Any]:
             f"The bedrock adapter does not support {content.media_type} video inputs. "
             f"Use {_BEDROCK_VIDEO_FORMATS}."
         )
-    if not content.data:
-        raise ValueError("Bedrock Converse inline video cannot be empty.")
     if 4 * ((len(content.data) + 2) // 3) >= _BEDROCK_VIDEO_ENCODED_LIMIT:
         raise ValueError(
             "Bedrock Converse inline video must be smaller than 25 MB after base64 encoding."

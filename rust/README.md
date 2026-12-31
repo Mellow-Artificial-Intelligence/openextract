@@ -8,6 +8,8 @@ Source URLs are fetched by a separate client that does not send model credential
 
 Text is decoded from a byte order mark when one is present, then from a charset on `media_type` or the URL `Content-Type`, then as UTF-8. Undecodable text is an error rather than a string with replacement characters. Legacy encodings can be named with `media_type`, for example `text/plain; charset=windows-1252`.
 
+Empty sources are rejected before any model request. A source is empty when it has no bytes, or when text is only whitespace. The CLI reports that as exit code `2`.
+
 The crate version in `Cargo.toml` tracks the Python package version in `pyproject.toml`. CI compares them and fails when they differ. The minimum supported Rust version is 1.88 (`let` chains; 1.85 does not compile this crate or its `wiremock` dev-dependency). `rust-toolchain.toml` pins the toolchain used for formatting and Clippy.
 
 ## Install
