@@ -20,6 +20,7 @@ type API = Literal[
     "cohere",
     "bedrock",
     "mistral-ocr",
+    "deepseek",
     "together",
     "gemini-decisions",
     "openai-decisions",
@@ -100,6 +101,9 @@ _PROVIDERS: dict[str, _Provider] = {
         "chat", "https://api.cerebras.ai/v1", "CEREBRAS_API_KEY", "CEREBRAS_BASE_URL"
     ),
     "huggingface": _Provider("chat", "https://router.huggingface.co/v1", "HF_TOKEN", "HF_BASE_URL"),
+    "deepseek": _Provider(
+        "deepseek", "https://api.deepseek.com", "DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL"
+    ),
     "together": _Provider(
         "together", "https://api.together.ai/v1", "TOGETHER_API_KEY", "TOGETHER_BASE_URL"
     ),

@@ -9,6 +9,11 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- DeepSeek as a built-in provider (`deepseek:`) in the Python library and the
+  Rust crate. Requests use the Responses API with JSON Schema output over plain
+  HTTP. Chat Completions `json_schema` is not used, because that endpoint
+  accepts only `text` and `json_object`. Text and PNG, JPEG, GIF, and WebP
+  images are encoded; PDFs and other files are rejected locally.
 - The standalone Rust CLI can write shell completion scripts generated from its
   clap definition: `openextract --completions bash|zsh|fish|powershell`.
   `elvish` is also accepted. Completions do not require a model, schema, or API
@@ -73,8 +78,8 @@ timing when that is known.
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.
   `package_bytes` includes METADATA, which embeds the README.
-- The wheel size cap is 42,000 bytes. Current `main` measures 39,818 bytes.
-  Charset and BOM decoding measures 40,305 bytes.
+- The wheel size cap is 42,000 bytes. DeepSeek plus the current `main` adapters
+  measure 40,952 bytes.
 - Text sources are decoded from a byte order mark when one is present, then
   from a charset declared on `media_type` or the URL `Content-Type`, then as
   UTF-8. Invalid sequences raise `ValueError` in Python and `InvalidConfig` in

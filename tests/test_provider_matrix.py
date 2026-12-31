@@ -111,6 +111,7 @@ ROUTES: dict[str, Route] = {
         Invoice,
         output("mistral-ocr"),
     ),
+    "deepseek": _general("responses", "deepseek"),
     "cohere": _general("cohere", "cohere"),
     "together": _general("together", "together"),
     "bedrock": _general("bedrock", "bedrock", base_url="https://example.com"),
