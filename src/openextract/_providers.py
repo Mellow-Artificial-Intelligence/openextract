@@ -230,6 +230,27 @@ def _read_chat_json(payload: dict[str, Any]) -> Any:
     return message["content"]
 
 
+def _build_deepseek(
+    model: ResolvedModel, schema: Schema, content: Content, instructions: str | None
+) -> Request:
+    """Responses JSON Schema. Chat Completions accepts only json_object, not json_schema."""
+    if content.is_text:
+        document = {"type": "input_text", "text": content.text}
+    elif content.media_type in _WEB_IMAGES:
+        document = {"type": "input_image", "image_url": content.data_uri}
+    else:
+        raise _unsupported_media_error("deepseek", content)
+    output = {"type": "json_schema", "name": "extract", "schema": openai_strict(schema)}
+    body = {
+        "model": model.model_name,
+        "input": [{"role": "user", "content": [{"type": "input_text", "text": PROMPT}, document]}],
+        "text": {"format": output},
+    }
+    if instructions:
+        body["instructions"] = instructions
+    return "/responses", body
+
+
 def _build_cohere(
     model: ResolvedModel, schema: Schema, content: Content, instructions: str | None
 ) -> Request:
@@ -479,5 +500,6 @@ _ADAPTERS = {
     "cohere": (_build_cohere, _read_cohere),
     "bedrock": (_build_bedrock, _read_bedrock),
     "mistral-ocr": (_build_mistral_ocr, _read_mistral_ocr),
+    "deepseek": (_build_deepseek, _read_responses),
 }
 _JSON_READERS = {"anthropic": _read_anthropic_json}

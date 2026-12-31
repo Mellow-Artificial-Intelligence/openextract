@@ -30,6 +30,8 @@ pub enum Api {
     Bedrock,
     #[serde(rename = "mistral-ocr")]
     MistralOcr,
+    #[serde(rename = "deepseek")]
+    Deepseek,
     #[serde(rename = "together")]
     Together,
     #[serde(rename = "gemini-decisions")]
@@ -53,6 +55,7 @@ impl Api {
             Self::Cohere => "cohere",
             Self::Bedrock => "bedrock",
             Self::MistralOcr => "mistral-ocr",
+            Self::Deepseek => "deepseek",
             Self::Together => "together",
             Self::GeminiDecisions => "gemini-decisions",
             Self::OpenAiDecisions => "openai-decisions",
@@ -88,6 +91,7 @@ impl FromStr for Api {
             "cohere" => Ok(Self::Cohere),
             "bedrock" => Ok(Self::Bedrock),
             "mistral-ocr" => Ok(Self::MistralOcr),
+            "deepseek" => Ok(Self::Deepseek),
             "together" => Ok(Self::Together),
             "gemini-decisions" => Ok(Self::GeminiDecisions),
             "openai-decisions" => Ok(Self::OpenAiDecisions),
@@ -438,6 +442,15 @@ const PROVIDERS: &[ProviderInfo] = &[
         key_env: Some("HF_TOKEN"),
         url_env: "HF_BASE_URL",
         inputs: "Encoded as openai-chat",
+    },
+    ProviderInfo {
+        prefix: "deepseek",
+        aliases: &[],
+        api: Api::Deepseek,
+        base_url: "https://api.deepseek.com",
+        key_env: Some("DEEPSEEK_API_KEY"),
+        url_env: "DEEPSEEK_BASE_URL",
+        inputs: "Text, PNG, JPEG, GIF, WebP",
     },
     ProviderInfo {
         prefix: "together",
