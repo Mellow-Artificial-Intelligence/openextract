@@ -70,6 +70,13 @@ _GEMINI_SPREADSHEETS = {
     for media, extension in DOCUMENT_EXTENSIONS.items()
     if extension in (".xlsx", ".xls", ".ods")
 }
+# Converse DocumentBlock formats. PPT/PPTX and OpenDocument are not in the API.
+_BEDROCK_DOCUMENT_FORMATS = {"pdf", "doc", "docx", "xls", "xlsx"}
+_BEDROCK_DOCUMENTS = {
+    media: extension[1:]
+    for media, extension in DOCUMENT_EXTENSIONS.items()
+    if extension[1:] in _BEDROCK_DOCUMENT_FORMATS
+}
 _GEMINI_OUTPUT_SETTINGS = {
     "responseMimeType",
     "responseJsonSchema",
@@ -393,9 +400,13 @@ def _build_bedrock(
     elif content.media_type in _WEB_IMAGES:
         image_format = content.media_type.split("/")[1]
         document = {"image": {"format": image_format, "source": {"bytes": content.base64}}}
-    elif content.is_pdf:
+    elif document_format := _BEDROCK_DOCUMENTS.get(content.media_type):
         document = {
-            "document": {"format": "pdf", "name": "document", "source": {"bytes": content.base64}}
+            "document": {
+                "format": document_format,
+                "name": "document",
+                "source": {"bytes": content.base64},
+            }
         }
     elif content.media_type.startswith("video/"):
         document = _bedrock_video(content)

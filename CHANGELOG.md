@@ -9,6 +9,8 @@ timing when that is known.
 ## [Unreleased]
 
 ### Added
+- Bedrock Converse sends DOC, DOCX, XLS, and XLSX as document blocks, matching
+  the formats the API accepts. PPT, PPTX, and OpenDocument stay unsupported.
 - DeepSeek as a built-in provider (`deepseek:`) in the Python library and the
   Rust crate. Requests use the Responses API with JSON Schema output over plain
   HTTP. Chat Completions `json_schema` is not used, because that endpoint

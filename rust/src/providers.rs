@@ -968,8 +968,8 @@ fn build_bedrock(
     } else if WEB_IMAGES.contains(&content.media_type.as_str()) {
         let image_format = content.media_type.split('/').nth(1).unwrap_or("png");
         json!({"image": {"format": image_format, "source": {"bytes": content.base64()}}})
-    } else if content.is_pdf() {
-        json!({"document": {"format": "pdf", "name": "document", "source": {"bytes": content.base64()}}})
+    } else if let Some(format) = bedrock_document_format(&content.media_type) {
+        json!({"document": {"format": format, "name": "document", "source": {"bytes": content.base64()}}})
     } else if content.media_type.starts_with("video/") {
         bedrock_video(content)?
     } else {
@@ -1098,6 +1098,18 @@ fn is_gemini_spreadsheet(media_type: &str) -> bool {
         document_extension(media_type),
         Some(".xlsx" | ".xls" | ".ods")
     )
+}
+
+/// Converse DocumentBlock formats. PPT/PPTX and OpenDocument are not in the API.
+fn bedrock_document_format(media_type: &str) -> Option<&'static str> {
+    match document_extension(media_type)? {
+        ".pdf" => Some("pdf"),
+        ".doc" => Some("doc"),
+        ".docx" => Some("docx"),
+        ".xls" => Some("xls"),
+        ".xlsx" => Some("xlsx"),
+        _ => None,
+    }
 }
 
 fn text_block(text: &str) -> Value {
