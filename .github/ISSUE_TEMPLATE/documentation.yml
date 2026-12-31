@@ -1,0 +1,31 @@
+name: Documentation Problem
+description: Report a problem in the docs (README, API references, examples)
+labels: ["documentation", "kind:docs"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please fill out the information below.
+
+  - type: input
+    id: page
+    attributes:
+      label: Page or File
+      description: The URL or path of the page with the problem
+      placeholder: "README.md"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What Is Wrong or Missing
+      description: What the docs say now, and what is wrong or missing
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggested-fix
+    attributes:
+      label: Suggested Fix
+      description: How you would fix it, if you have a suggestion
