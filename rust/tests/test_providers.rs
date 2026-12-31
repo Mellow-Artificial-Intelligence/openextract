@@ -22,11 +22,13 @@ const PDF_URI: &str = "data:application/pdf;base64,iVBORw==";
 
 fn document_part(body: &Value, api: Api) -> &Value {
     match api {
-        Api::Responses => body["input"].as_array().unwrap().last().unwrap()["content"]
-            .as_array()
-            .unwrap()
-            .last()
-            .unwrap(),
+        Api::Responses | Api::Deepseek => {
+            body["input"].as_array().unwrap().last().unwrap()["content"]
+                .as_array()
+                .unwrap()
+                .last()
+                .unwrap()
+        }
         Api::Gemini => body["contents"].as_array().unwrap().last().unwrap()["parts"]
             .as_array()
             .unwrap()
@@ -100,6 +102,13 @@ async fn test_all_general_adapter_request_contracts() {
             "authorization",
             "bedrock",
         ),
+        (
+            Api::Deepseek,
+            "deepseek:test",
+            "/responses",
+            "authorization",
+            "responses",
+        ),
     ];
 
     for (api, name, expected_path, key_header, reply_api) in cases {
@@ -141,6 +150,12 @@ async fn test_all_general_adapter_request_contracts() {
                         .unwrap()
                         .contains("JSON")
                 );
+            }
+            if api == Api::Deepseek {
+                assert_eq!(body["text"]["format"]["type"], "json_schema");
+                assert_eq!(body["text"]["format"]["name"], "extract");
+                assert!(body.get("response_format").is_none());
+                assert!(body.get("tools").is_none());
             }
             if api == Api::Together {
                 assert!(body.get("tools").is_none());
@@ -251,6 +266,24 @@ async fn test_media_encoding_across_general_adapters() {
             json!({"document": {"format": "pdf", "name": "document", "source": {"bytes": PNG_B64}}}),
         ),
         (
+            Api::Deepseek,
+            "responses",
+            "image/png",
+            json!({"type": "input_image", "image_url": PNG_URI}),
+        ),
+        (
+            Api::Bedrock,
+            "bedrock",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            json!({"document": {"format": "docx", "name": "document", "source": {"bytes": PNG_B64}}}),
+        ),
+        (
+            Api::Bedrock,
+            "bedrock",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            json!({"document": {"format": "xlsx", "name": "document", "source": {"bytes": PNG_B64}}}),
+        ),
+        (
             Api::Bedrock,
             "bedrock",
             "video/mp4",
@@ -334,7 +367,7 @@ async fn test_bedrock_rejects_unsupported_or_oversized_video() {
             "video/x-msvideo",
             "does not support video/x-msvideo video",
         ),
-        (b"", "video/mp4", "cannot be empty"),
+        (b"", "video/mp4", "The source is empty"),
         (
             &oversized,
             "video/webm",
@@ -387,6 +420,7 @@ async fn test_unsupported_media_and_settings_rejected_before_request() {
         Api::Cohere,
         Api::Together,
         Api::Bedrock,
+        Api::Deepseek,
     ] {
         let err = extract_with_options::<Invoice>(
             custom(&server, api),
@@ -762,6 +796,114 @@ async fn test_gemini_office_documents_and_spreadsheet_metadata() {
 }
 
 #[tokio::test]
+async fn test_bedrock_office_documents() {
+    let data = b"\x00\xffmock";
+    let encoded = "AP9tb2Nr";
+    let documents = [
+        (
+            "invoice.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "docx",
+        ),
+        ("invoice.doc", "application/msword", "doc"),
+        (
+            "invoice.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "xlsx",
+        ),
+        ("invoice.xls", "application/vnd.ms-excel", "xls"),
+        ("invoice.pdf", "application/pdf", "pdf"),
+    ];
+
+    let dir = tempdir().unwrap();
+    for (filename, media_type, format) in documents {
+        let expected = json!({
+            "document": {"format": format, "name": "document", "source": {"bytes": encoded}}
+        });
+
+        let path_server = MockServer::start().await;
+        mount_json(&path_server, 200, output("bedrock", None)).await;
+        let path = dir.path().join(filename);
+        std::fs::write(&path, data).unwrap();
+        let res: Invoice = extract(
+            configured(&path_server, "bedrock:test"),
+            path.as_path(),
+            Some("Use final total."),
+        )
+        .await
+        .unwrap();
+        assert_eq!(res.total, 42.0);
+        let bodies = recorded_bodies(&path_server).await;
+        assert_eq!(document_part(&bodies[0], Api::Bedrock), &expected);
+        assert!(bodies[0]["messages"][0]["content"][0]["text"].is_string());
+        assert_eq!(bodies[0]["system"], json!([{"text": "Use final total."}]));
+
+        let bytes_server = MockServer::start().await;
+        mount_json(&bytes_server, 200, output("bedrock", None)).await;
+        let _: Invoice = extract_with_options(
+            configured(&bytes_server, "bedrock:test"),
+            data.as_slice(),
+            ExtractOptions::new().with_media_type(media_type),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            document_part(&recorded_bodies(&bytes_server).await[0], Api::Bedrock),
+            &expected
+        );
+    }
+
+    let source_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/download"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_bytes(data.as_slice())
+                .insert_header(
+                    "content-type",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                ),
+        )
+        .mount(&source_server)
+        .await;
+    let model_server = MockServer::start().await;
+    mount_json(&model_server, 200, output("bedrock", None)).await;
+    let url = format!("{}/download", source_server.uri());
+    let _: Invoice = extract(
+        configured(&model_server, "bedrock:test"),
+        url.as_str(),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        document_part(&recorded_bodies(&model_server).await[0], Api::Bedrock),
+        &json!({"document": {"format": "xlsx", "name": "document", "source": {"bytes": encoded}}})
+    );
+
+    let reject_server = MockServer::start().await;
+    for media_type in [
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.oasis.opendocument.text",
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "application/vnd.oasis.opendocument.presentation",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+        "application/rtf",
+    ] {
+        let err = extract_with_options::<Invoice>(
+            configured(&reject_server, "bedrock:test"),
+            data.as_slice(),
+            ExtractOptions::new().with_media_type(media_type),
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("bedrock adapter does not support"));
+    }
+    assert!(reject_server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn test_mistral_ocr_contract_and_limits() {
     let server = MockServer::start().await;
     let schema = json!({
@@ -967,6 +1109,16 @@ async fn test_refusals_incomplete_thoughts_and_chat_natural_stop() {
             json!({"finish_reason": "MAX_TOKENS", "message": {"content": []}}),
         ),
         (
+            Api::Deepseek,
+            None,
+            json!({"status": "incomplete", "output": []}),
+        ),
+        (
+            Api::Deepseek,
+            None,
+            json!({"status": "completed", "output": [{"type": "message", "content": [{"type": "refusal"}]}]}),
+        ),
+        (
             Api::Together,
             None,
             json!({"choices": [{"finish_reason": "length", "message": {"content": "{}"}}]}),
@@ -1170,6 +1322,40 @@ async fn test_refusals_incomplete_thoughts_and_chat_natural_stop() {
         "{message}"
     );
     assert!(!message.contains("SECRET-DOC"), "{message}");
+}
+
+#[tokio::test]
+async fn test_deepseek_rejects_pdf_and_keeps_responses_path() {
+    let server = MockServer::start().await;
+    let err = extract_with_options::<Invoice>(
+        configured(&server, "deepseek:deepseek-flash"),
+        b"%PDF".as_slice(),
+        ExtractOptions::new().with_media_type("application/pdf"),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, Error::InvalidConfig(_)));
+    assert!(
+        err.to_string()
+            .contains("deepseek adapter does not support")
+    );
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    mount_json(&server, 200, output("responses", None)).await;
+    let inv: Invoice = extract(
+        configured(&server, "deepseek:deepseek-flash"),
+        "Total: 42",
+        Some("Use EUR."),
+    )
+    .await
+    .unwrap();
+    assert_eq!(inv.total, 42.0);
+    let reqs = server.received_requests().await.unwrap();
+    assert_eq!(reqs[0].url.path(), "/responses");
+    let bodies = recorded_bodies(&server).await;
+    assert_eq!(bodies[0]["text"]["format"]["type"], "json_schema");
+    assert_eq!(bodies[0]["instructions"], "Use EUR.");
+    assert!(bodies[0].get("response_format").is_none());
 }
 
 #[tokio::test]

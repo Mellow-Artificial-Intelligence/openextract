@@ -73,6 +73,12 @@ fn test_provider_defaults() {
             "HF_TOKEN",
         ),
         (
+            "deepseek:x",
+            Api::Deepseek,
+            "https://api.deepseek.com",
+            "DEEPSEEK_API_KEY",
+        ),
+        (
             "together:x",
             Api::Together,
             "https://api.together.ai/v1",
@@ -287,6 +293,7 @@ fn test_output_mode_scoping_and_validation() {
     for name in [
         "openai:test",
         "google:test",
+        "deepseek:test",
         "openai-decisions:test",
         "openrouter:typesafe/model",
     ] {
@@ -342,7 +349,12 @@ fn test_invalid_limits_and_urls_and_models() {
     assert!("invalid".parse::<Api>().is_err());
     assert!("invalid".parse::<OutputMode>().is_err());
 
-    for name in ["openai:test", "anthropic:test", "gemini:test"] {
+    for name in [
+        "openai:test",
+        "anthropic:test",
+        "gemini:test",
+        "deepseek:test",
+    ] {
         let err = resolve_with_env(Model::new(name), env_map(&[])).unwrap_err();
         assert!(matches!(err, Error::Extraction { .. }));
         assert!(err.to_string().contains("API_KEY"));

@@ -98,6 +98,8 @@ def _reply(api: str, output_mode: str | None) -> dict[str, Any]:
         return output("together-tool")
     if api == "anthropic" and output_mode == "json_schema":
         return output("anthropic-json")
+    if api == "deepseek":
+        return output("responses")
     return output(api)
 
 
@@ -116,7 +118,7 @@ def _model(case: dict[str, Any]) -> Model:
 
 
 def _document(body: dict[str, Any], api: str) -> Any:
-    if api == "responses":
+    if api in {"responses", "deepseek"}:
         return body["input"][-1]["content"][-1]
     if api == "gemini":
         return body["contents"][-1]["parts"][-1]
@@ -142,7 +144,7 @@ def _document(body: dict[str, Any], api: str) -> Any:
 
 
 def _instructions(body: dict[str, Any], api: str) -> Any:
-    if api == "responses":
+    if api in {"responses", "deepseek"}:
         return body.get("instructions")
     if api == "anthropic":
         return body.get("system")

@@ -13,6 +13,13 @@ timing when that is known.
   media detection and provider request encoding, so the two implementations
   stay aligned. The Rust crate package omits those repository-root files; the
   parity tests skip when they are absent.
+- Bedrock Converse sends DOC, DOCX, XLS, and XLSX as document blocks, matching
+  the formats the API accepts. PPT, PPTX, and OpenDocument stay unsupported.
+- DeepSeek as a built-in provider (`deepseek:`) in the Python library and the
+  Rust crate. Requests use the Responses API with JSON Schema output over plain
+  HTTP. Chat Completions `json_schema` is not used, because that endpoint
+  accepts only `text` and `json_object`. Text and PNG, JPEG, GIF, and WebP
+  images are encoded; PDFs and other files are rejected locally.
 - The standalone Rust CLI can write shell completion scripts generated from its
   clap definition: `openextract --completions bash|zsh|fish|powershell`.
   `elvish` is also accepted. Completions do not require a model, schema, or API
@@ -24,8 +31,9 @@ timing when that is known.
   frozen fixtures field by field using the existing live harness models.
   Default pytest stays offline. See `tests/fixtures/invoices/EVAL.md`.
 - Bedrock Converse accepts inline video in MKV, MOV, MP4, WebM, 3GP, FLV, MPEG,
-  MPG, and WMV. The adapter rejects empty clips, other video types, and payloads
-  whose base64 encoding is 25 MB or larger, matching the Converse
+  MPG, and WMV. Empty clips are rejected before any model request. The adapter
+  rejects other video types and payloads whose base64 encoding is 25 MB or
+  larger, matching the Converse
   [`VideoSource`](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoSource.html)
   limit. Python now types `.3gp` and `.3gpp` files as `video/3gpp`.
 - Together AI as a built-in provider (`together:`) over plain HTTP. Extraction
@@ -47,6 +55,8 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Python CI runs the offline test suite on `macos-latest` and `windows-latest`
+  as well as Ubuntu. Lint and the package smoke job stay on Ubuntu.
 - Rust CI measures line coverage with `cargo llvm-cov` on Ubuntu and fails
   below 85%. The floor sits slightly under the 86.69% measured after tests for
   schema validation, `--field` shorthand, CLI usage errors, and typed
@@ -62,6 +72,11 @@ timing when that is known.
   The job reads those floors from the package metadata.
 
 ### Changed
+- Empty sources are rejected before any model request in the Python library
+  and the Rust crate/CLI. A source is empty when the loaded content has no
+  bytes, or when text is only whitespace. Non-text payloads with any bytes
+  are still sent. Python raises `ValueError`; Rust returns `InvalidConfig`
+  (CLI exit code `2`).
 - Validation retries reuse the loaded source encoding and adapted request schema
   from the first attempt. Request bodies stay the same, and the cached encoding
   is dropped when the extraction finishes.
@@ -69,8 +84,8 @@ timing when that is known.
   111,470 bytes. The package cap is 120,000 bytes so the open DeepSeek provider
   and Bedrock document support can land without another emergency bump.
   `package_bytes` includes METADATA, which embeds the README.
-- The wheel size cap is 42,000 bytes. Current `main` measures 39,818 bytes.
-  Charset and BOM decoding measures 40,305 bytes.
+- The wheel size cap is 42,000 bytes. DeepSeek plus the current `main` adapters
+  measure 40,952 bytes.
 - Text sources are decoded from a byte order mark when one is present, then
   from a charset declared on `media_type` or the URL `Content-Type`, then as
   UTF-8. Invalid sequences raise `ValueError` in Python and `InvalidConfig` in
@@ -95,6 +110,8 @@ timing when that is known.
   crates.io credential fails the run without publishing.
 
 ### Fixed
+- Reading a directory path raises `IsADirectoryError` on Windows, matching
+  POSIX, instead of `PermissionError`.
 - Explicit `media_type` values are classified by the lowercase type and subtype.
   Case, surrounding space, and parameters such as `charset` no longer make a
   supported type look unsupported. The Python library and the Rust crate apply

@@ -19,7 +19,7 @@ from openextract import extract
 from tests.helpers import Invoice, configured, output
 
 ROOT = Path(__file__).resolve().parents[1]
-README = (ROOT / "README.md").read_text()
+README = (ROOT / "README.md").read_text(encoding="utf-8")
 MATRIX = re.search(
     r"<!-- provider-input-matrix:start -->(.*)<!-- provider-input-matrix:end -->",
     README,
@@ -111,6 +111,7 @@ ROUTES: dict[str, Route] = {
         Invoice,
         output("mistral-ocr"),
     ),
+    "deepseek": _general("responses", "deepseek"),
     "cohere": _general("cohere", "cohere"),
     "together": _general("together", "together"),
     "bedrock": _general("bedrock", "bedrock", base_url="https://example.com"),

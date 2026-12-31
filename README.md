@@ -93,7 +93,7 @@ or a URL.
 | --- | --- |
 | `schema` | The Pydantic model to fill. Field descriptions, constraints, and validators all apply. |
 | `model` | A `"provider:model"` string such as `"anthropic:claude-sonnet-5-5"`, or a configured [`Model`](#models-and-settings). |
-| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. URL downloads are capped at 50 MiB, must finish within 30 seconds, and follow at most three redirects, only to the same host and port. |
+| `source` | Text, a `pathlib.Path`, an `http(s)://` URL, or `bytes`. A string is always text unless it is a URL. URL downloads are capped at 50 MiB, must finish within 30 seconds, and follow at most three redirects, only to the same host and port. Empty sources (no bytes, or whitespace-only text) are rejected before any request. |
 | `instructions` | Optional guidance for this call. |
 | `media_type` | Overrides detection. Type and subtype matching ignores case, surrounding space, and parameters such as `charset`. Text defaults to `text/plain`; otherwise the file extension, the URL's `Content-Type`, then the leading bytes decide. ISO-BMFF files are typed from their `ftyp` brands, so HEIC, HEIF, and AVIF are images and M4A is `audio/mp4`. |
 | `client` | Your own `httpx.Client` (or `httpx.AsyncClient`) for model requests. It stays open. Source URLs are fetched separately, without model credentials. |
@@ -128,10 +128,11 @@ choose must support the input type and the structured output its adapter uses.
 | `google`, `google-gla`, `gemini` | `generateContent`, JSON Schema | `GOOGLE_API_KEY` or `GEMINI_API_KEY` | Text, images, PDF, audio, video, Office, OpenDocument |
 | `openrouter` | Chat Completions, [Extractions](#openrouter-extractions), or [Decisions](#decision-models), by model | `OPENROUTER_API_KEY` | Depends on the API and model |
 | `groq`, `mistral`, `xai`, `cerebras`, `huggingface` | Chat Completions, tool or JSON Schema | `GROQ_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `CEREBRAS_API_KEY`, `HF_TOKEN` | Encoded as `openai-chat`; support varies by endpoint |
+| `deepseek` | Responses, JSON Schema | `DEEPSEEK_API_KEY` | Text, PNG, JPEG, GIF, WebP |
 | `together` | Chat Completions, JSON Schema or tool | `TOGETHER_API_KEY` | Text, images, WAV |
 | `mistral` with `api="mistral-ocr"` | [Document annotations](#mistral-document-annotations) | `MISTRAL_API_KEY` | PDF and documented images |
 | `cohere` | V2 Chat, JSON Schema | `CO_API_KEY` | Text, images |
-| `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF, MP4, MOV, MKV, WebM, 3GP, FLV, MPEG, MPG, WMV |
+| `bedrock` | Converse, tool | `AWS_BEARER_TOKEN_BEDROCK` | Text, PNG, JPEG, GIF, WebP, PDF, DOC, DOCX, XLS, XLSX, MP4, MOV, MKV, WebM, 3GP, FLV, MPEG, MPG, WMV |
 | `ollama` | Local `/api/chat`, JSON Schema | None | Text, images |
 | `openai-decisions`, `gemini-decisions` | [Decisions](#decision-models) | The provider's key | Text, images; Gemini also reads PDF |
 
@@ -145,8 +146,9 @@ it raises `ValueError` first. The selected model may still reject an encoded
 input. `openai-responses` uses the `openai` row. `google-gla` and `gemini` use
 the `google` row. `groq`, `mistral`, `xai`, `cerebras`, and `huggingface` use
 the `openai-chat` encoding. `mistral` with `api="mistral-ocr"` is the
-`mistral-ocr` row. OpenRouter chat models use `openrouter`; Extractions and
-Decisions models use the matching rows below.
+`mistral-ocr` row. `deepseek` and `together` are their own rows. OpenRouter chat
+models use `openrouter`; Extractions and Decisions models use the matching rows
+below.
 
 <!-- provider-input-matrix:start -->
 
@@ -160,6 +162,7 @@ Decisions models use the matching rows below.
 | `openrouter-extractions` | Yes | Yes | No | No | No | No | Yes | No | No | No | No |
 | `openrouter-decisions` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
 | `mistral-ocr` | No | Yes | Yes | Yes | Yes | No | Yes | No | No | No | No |
+| `deepseek` | Yes | Yes | Yes | No | No | No | No | No | No | No | No |
 | `cohere` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | No | No | No |
 | `together` | Yes | Yes | Yes | Yes | Yes | Yes | No | No | Yes | No | No |
 | `bedrock` | Yes | Yes | Yes | No | No | No | Yes | No | No | No | Yes |
@@ -177,9 +180,10 @@ Decisions models use the matching rows below.
 | `openrouter-extractions` | No | No | No | No | No | No | No | No |
 | `openrouter-decisions` | No | No | No | No | No | No | No | No |
 | `mistral-ocr` | No | No | No | No | No | No | No | No |
+| `deepseek` | No | No | No | No | No | No | No | No |
 | `cohere` | No | No | No | No | No | No | No | No |
 | `together` | No | No | No | No | No | No | No | No |
-| `bedrock` | No | No | No | No | No | No | No | No |
+| `bedrock` | Yes | No | No | No | No | No | No | Yes |
 | `ollama` | No | No | No | No | No | No | No | No |
 | `openai-decisions` | No | No | No | No | No | No | No | No |
 | `gemini-decisions` | No | No | No | No | No | No | No | No |
@@ -201,10 +205,17 @@ other than MP3 and WAV. Together encodes WAV and rejects MP3.
   and authenticates with a [bearer token](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys-use.html).
   SigV4 signing is not built in: pass your own authenticated `client` and
   `Model(..., api_key="")` to skip the key lookup.
-  Inline [Converse video](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoBlock.html)
+  Converse documents: PDF, DOC, DOCX, XLS, XLSX. PPT, PPTX, and OpenDocument
+  are rejected. Inline [Converse video](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_VideoBlock.html)
   is sent as base64 and must stay under 25 MB after encoding. The chosen model
   must accept video; S3 video sources are not supported.
 - **Ollama** structured output works locally; Ollama Cloud does not support it yet.
+- **DeepSeek** uses the [Responses API](https://api-docs.deepseek.com/api/create-response/)
+  with `text.format` JSON Schema. Chat Completions `response_format` accepts only
+  `text` and `json_object`, so this adapter does not send `json_schema` there.
+  The default base URL is `https://api.deepseek.com`. PDFs and Office files need
+  DeepSeek's Files API upload, which this adapter does not call; pass extracted
+  text or an image. `deepseek-flash` reads images; `deepseek-v4-pro` does not.
 - **Together** defaults to JSON Schema and accepts `stop` or `eos`. PDF and MP3
   are rejected locally; WAV is encoded.
 
@@ -234,8 +245,8 @@ invoice = extract(Invoice, model, Path("invoice.pdf"))
 
 | Option | Meaning |
 | --- | --- |
-| `api` | `responses`, `chat`, `anthropic`, `gemini`, `ollama`, `cohere`, `together`, `bedrock`, `mistral-ocr`, `openai-decisions`, `gemini-decisions`, `openrouter-decisions`, or `openrouter-extractions`. |
-| `base_url` | Includes the API version, such as `https://host/v1`. Built-in providers also read `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`, `OPENROUTER_BASE_URL`, `GROQ_BASE_URL`, `MISTRAL_BASE_URL`, `XAI_BASE_URL`, `CEREBRAS_BASE_URL`, `HF_BASE_URL`, `TOGETHER_BASE_URL`, `COHERE_BASE_URL`, `BEDROCK_BASE_URL`, and `OLLAMA_BASE_URL`. |
+| `api` | `responses`, `chat`, `anthropic`, `gemini`, `ollama`, `cohere`, `together`, `bedrock`, `mistral-ocr`, `deepseek`, `openai-decisions`, `gemini-decisions`, `openrouter-decisions`, or `openrouter-extractions`. |
+| `base_url` | Includes the API version, such as `https://host/v1`. Built-in providers also read `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`, `OPENROUTER_BASE_URL`, `GROQ_BASE_URL`, `MISTRAL_BASE_URL`, `XAI_BASE_URL`, `CEREBRAS_BASE_URL`, `HF_BASE_URL`, `DEEPSEEK_BASE_URL`, `TOGETHER_BASE_URL`, `COHERE_BASE_URL`, `BEDROCK_BASE_URL`, and `OLLAMA_BASE_URL`. DeepSeek's default is `https://api.deepseek.com`. |
 | `api_key`, `headers` | Credentials belong here, never in the URL. Explicit values win over the environment, and your headers win over generated ones. Omit `api_key` for keyless endpoints. |
 | `settings` | Generation parameters in the provider's own names. They go to the top level of the request, except Gemini (`generationConfig`, with `spreadsheetMetadata` on the input part), Ollama sampling (`settings["options"]`), and Bedrock inference (`settings["inferenceConfig"]`). Anthropic's `max_tokens` defaults to 4096. Request structure and schema fields cannot be replaced, streaming is not supported, and Decisions accept no settings. |
 | `timeout` | Seconds allowed for each model request. Defaults to 60. |
@@ -404,10 +415,10 @@ exception as `__cause__` when there is one.
 | `SchemaValidationError` | The output does not match the schema, was refused or truncated, a Gemini prompt was blocked or generation stopped early, or the response is malformed. |
 | `ExtractionError` | A source URL cannot be fetched, or a provider key or Bedrock region is missing. |
 
-Invalid configuration and unsupported media raise `ValueError`; an unsupported model
-object or Decisions field type raises `TypeError`. Local file errors keep their
-standard Python exceptions. `ProviderNotInstalledError` remains importable for
-compatibility and is never raised.
+Invalid configuration, unsupported media, and empty sources raise `ValueError`; an
+unsupported model object or Decisions field type raises `TypeError`. Local file
+errors keep their standard Python exceptions. `ProviderNotInstalledError` remains
+importable for compatibility and is never raised.
 
 Messages say what failed and end with a next step:
 

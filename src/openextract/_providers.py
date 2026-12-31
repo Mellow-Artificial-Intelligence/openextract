@@ -70,6 +70,13 @@ _GEMINI_SPREADSHEETS = {
     for media, extension in DOCUMENT_EXTENSIONS.items()
     if extension in (".xlsx", ".xls", ".ods")
 }
+# Converse DocumentBlock formats. PPT/PPTX and OpenDocument are not in the API.
+_BEDROCK_DOCUMENT_FORMATS = {"pdf", "doc", "docx", "xls", "xlsx"}
+_BEDROCK_DOCUMENTS = {
+    media: extension[1:]
+    for media, extension in DOCUMENT_EXTENSIONS.items()
+    if extension[1:] in _BEDROCK_DOCUMENT_FORMATS
+}
 _GEMINI_OUTPUT_SETTINGS = {
     "responseMimeType",
     "responseJsonSchema",
@@ -223,6 +230,27 @@ def _read_chat_json(payload: dict[str, Any]) -> Any:
     return message["content"]
 
 
+def _build_deepseek(
+    model: ResolvedModel, schema: Schema, content: Content, instructions: str | None
+) -> Request:
+    """Responses JSON Schema. Chat Completions accepts only json_object, not json_schema."""
+    if content.is_text:
+        document = {"type": "input_text", "text": content.text}
+    elif content.media_type in _WEB_IMAGES:
+        document = {"type": "input_image", "image_url": content.data_uri}
+    else:
+        raise _unsupported_media_error("deepseek", content)
+    output = {"type": "json_schema", "name": "extract", "schema": openai_strict(schema)}
+    body = {
+        "model": model.model_name,
+        "input": [{"role": "user", "content": [{"type": "input_text", "text": PROMPT}, document]}],
+        "text": {"format": output},
+    }
+    if instructions:
+        body["instructions"] = instructions
+    return "/responses", body
+
+
 def _build_cohere(
     model: ResolvedModel, schema: Schema, content: Content, instructions: str | None
 ) -> Request:
@@ -372,9 +400,13 @@ def _build_bedrock(
     elif content.media_type in _WEB_IMAGES:
         image_format = content.media_type.split("/")[1]
         document = {"image": {"format": image_format, "source": {"bytes": content.base64}}}
-    elif content.is_pdf:
+    elif document_format := _BEDROCK_DOCUMENTS.get(content.media_type):
         document = {
-            "document": {"format": "pdf", "name": "document", "source": {"bytes": content.base64}}
+            "document": {
+                "format": document_format,
+                "name": "document",
+                "source": {"bytes": content.base64},
+            }
         }
     elif content.media_type.startswith("video/"):
         document = _bedrock_video(content)
@@ -406,8 +438,6 @@ def _bedrock_video(content: Content) -> dict[str, Any]:
             f"The bedrock adapter does not support {content.media_type} video inputs. "
             f"Use {_BEDROCK_VIDEO_FORMATS}."
         )
-    if not content.data:
-        raise ValueError("Bedrock Converse inline video cannot be empty.")
     if 4 * ((len(content.data) + 2) // 3) >= _BEDROCK_VIDEO_ENCODED_LIMIT:
         raise ValueError(
             "Bedrock Converse inline video must be smaller than 25 MB after base64 encoding."
@@ -470,5 +500,6 @@ _ADAPTERS = {
     "cohere": (_build_cohere, _read_cohere),
     "bedrock": (_build_bedrock, _read_bedrock),
     "mistral-ocr": (_build_mistral_ocr, _read_mistral_ocr),
+    "deepseek": (_build_deepseek, _read_responses),
 }
 _JSON_READERS = {"anthropic": _read_anthropic_json}

@@ -149,6 +149,7 @@ fn reply_for(api: &str, output_mode: Option<&str>) -> Value {
         "chat" if output_mode == Some("json_schema") => output("chat-json", None),
         "together" if output_mode == Some("tool") => output("together-tool", None),
         "anthropic" if output_mode == Some("json_schema") => output("anthropic-json", None),
+        "deepseek" => output("responses", None),
         other => output(other, None),
     }
 }
@@ -174,7 +175,7 @@ fn model_for(case: &Value, server: &MockServer) -> Model {
 
 fn document(body: &Value, api: &str) -> Value {
     match api {
-        "responses" => body["input"].as_array().unwrap().last().unwrap()["content"]
+        "responses" | "deepseek" => body["input"].as_array().unwrap().last().unwrap()["content"]
             .as_array()
             .unwrap()
             .last()
@@ -217,7 +218,7 @@ fn document(body: &Value, api: &str) -> Value {
 
 fn instructions_of(body: &Value, api: &str) -> Value {
     match api {
-        "responses" => body.get("instructions").cloned().unwrap_or(Value::Null),
+        "responses" | "deepseek" => body.get("instructions").cloned().unwrap_or(Value::Null),
         "anthropic" => body.get("system").cloned().unwrap_or(Value::Null),
         "gemini" => body
             .get("systemInstruction")

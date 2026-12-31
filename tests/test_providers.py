@@ -185,6 +185,16 @@ async def test_request_contract(run, provider, api, instructions):
             "application/pdf",
             {"document": {"format": "pdf", "name": "document", "source": {"bytes": PNG}}},
         ),
+        (
+            "bedrock",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            {"document": {"format": "docx", "name": "document", "source": {"bytes": PNG}}},
+        ),
+        (
+            "bedrock",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            {"document": {"format": "xlsx", "name": "document", "source": {"bytes": PNG}}},
+        ),
         ("bedrock", "video/mp4", {"video": {"format": "mp4", "source": {"bytes": PNG}}}),
     ],
 )
@@ -237,7 +247,7 @@ def test_unsupported_media_is_rejected_before_any_request(provider, api):
     "media_type,data,match",
     [
         ("video/x-msvideo", b"file", "does not support video/x-msvideo video"),
-        ("video/mp4", b"", "cannot be empty"),
+        ("video/mp4", b"", "The source is empty"),
         ("video/webm", b"x" * 19_660_798, "smaller than 25 MB after base64 encoding"),
     ],
 )

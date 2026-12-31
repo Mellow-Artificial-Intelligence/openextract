@@ -103,6 +103,7 @@ pub(crate) fn request(
         Api::Together => build_together(model, schema, content, instructions, schema_cache)?,
         Api::Bedrock => build_bedrock(model, schema, content, instructions)?,
         Api::MistralOcr => build_mistral_ocr(model, schema, content, instructions)?,
+        Api::Deepseek => build_deepseek(model, schema, content, instructions)?,
         other => {
             return Err(Error::InvalidConfig(format!(
                 "Unsupported general adapter API: '{other}'."
@@ -141,7 +142,7 @@ pub(crate) fn read_output(
     payload: &Map<String, Value>,
 ) -> std::result::Result<Value, String> {
     let raw = match (model.api, model.config.output_mode) {
-        (Api::Responses, _) => read_responses(payload)?,
+        (Api::Responses | Api::Deepseek, _) => read_responses(payload)?,
         (Api::Chat, Some(OutputMode::JsonSchema)) => read_chat_json(payload)?,
         (Api::Chat, _) => read_chat(payload)?,
         (Api::Anthropic, Some(OutputMode::JsonSchema)) => read_anthropic_json(payload)?,
@@ -390,6 +391,49 @@ fn read_chat_json(payload: &Map<String, Value>) -> std::result::Result<RawOutput
         .and_then(Value::as_str)
         .ok_or_else(|| "Expected JSON text in the model response.".to_string())?;
     Ok(RawOutput::JsonText(content.to_string()))
+}
+
+fn build_deepseek(
+    model: &ResolvedModel,
+    schema: &Value,
+    content: &Content,
+    instructions: Option<&str>,
+) -> Result<(String, Map<String, Value>)> {
+    // Chat Completions accepts only json_object; Responses json_schema is the structured path.
+    let document = if content.is_text() {
+        json!({"type": "input_text", "text": content.text()?})
+    } else if WEB_IMAGES.contains(&content.media_type.as_str()) {
+        json!({"type": "input_image", "image_url": content.data_uri()})
+    } else {
+        return Err(unsupported_media_error("deepseek", content));
+    };
+
+    let strict_schema = openai_strict(schema)?;
+    let mut body = Map::new();
+    body.insert("model".to_string(), Value::String(model.model_name.clone()));
+    body.insert(
+        "input".to_string(),
+        json!([{
+            "role": "user",
+            "content": [{"type": "input_text", "text": PROMPT}, document],
+        }]),
+    );
+    body.insert(
+        "text".to_string(),
+        json!({
+            "format": {
+                "type": "json_schema",
+                "name": "extract",
+                "schema": strict_schema,
+            }
+        }),
+    );
+    if let Some(instr) = instructions
+        && !instr.is_empty()
+    {
+        body.insert("instructions".to_string(), Value::String(instr.to_string()));
+    }
+    Ok(("/responses".to_string(), body))
 }
 
 fn together_json_mode(model: &ResolvedModel) -> bool {
@@ -924,8 +968,8 @@ fn build_bedrock(
     } else if WEB_IMAGES.contains(&content.media_type.as_str()) {
         let image_format = content.media_type.split('/').nth(1).unwrap_or("png");
         json!({"image": {"format": image_format, "source": {"bytes": content.base64()}}})
-    } else if content.is_pdf() {
-        json!({"document": {"format": "pdf", "name": "document", "source": {"bytes": content.base64()}}})
+    } else if let Some(format) = bedrock_document_format(&content.media_type) {
+        json!({"document": {"format": format, "name": "document", "source": {"bytes": content.base64()}}})
     } else if content.media_type.starts_with("video/") {
         bedrock_video(content)?
     } else {
@@ -996,11 +1040,6 @@ fn bedrock_video(content: &Content) -> Result<Value> {
             content.media_type
         )));
     };
-    if content.data.is_empty() {
-        return Err(Error::InvalidConfig(
-            "Bedrock Converse inline video cannot be empty.".to_string(),
-        ));
-    }
     if content.data.len().div_ceil(3).saturating_mul(4) >= BEDROCK_VIDEO_ENCODED_LIMIT {
         return Err(Error::InvalidConfig(
             "Bedrock Converse inline video must be smaller than 25 MB after base64 encoding."
@@ -1059,6 +1098,18 @@ fn is_gemini_spreadsheet(media_type: &str) -> bool {
         document_extension(media_type),
         Some(".xlsx" | ".xls" | ".ods")
     )
+}
+
+/// Converse DocumentBlock formats. PPT/PPTX and OpenDocument are not in the API.
+fn bedrock_document_format(media_type: &str) -> Option<&'static str> {
+    match document_extension(media_type)? {
+        ".pdf" => Some("pdf"),
+        ".doc" => Some("doc"),
+        ".docx" => Some("docx"),
+        ".xls" => Some("xls"),
+        ".xlsx" => Some("xlsx"),
+        _ => None,
+    }
 }
 
 fn text_block(text: &str) -> Value {

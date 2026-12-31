@@ -1565,6 +1565,232 @@
         "status": "error",
         "error_contains": "does not support"
       }
+    },
+    {
+      "id": "bedrock-docx",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "66696c65"
+      },
+      "schema": "invoice",
+      "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "document": {
+            "format": "docx",
+            "name": "document",
+            "source": {
+              "bytes": "ZmlsZQ=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-doc",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "66696c65"
+      },
+      "schema": "invoice",
+      "media_type": "application/msword",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "document": {
+            "format": "doc",
+            "name": "document",
+            "source": {
+              "bytes": "ZmlsZQ=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-xlsx",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "66696c65"
+      },
+      "schema": "invoice",
+      "media_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "document": {
+            "format": "xlsx",
+            "name": "document",
+            "source": {
+              "bytes": "ZmlsZQ=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-xls",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "66696c65"
+      },
+      "schema": "invoice",
+      "media_type": "application/vnd.ms-excel",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/converse",
+        "document": {
+          "document": {
+            "format": "xls",
+            "name": "document",
+            "source": {
+              "bytes": "ZmlsZQ=="
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bedrock-pptx-unsupported",
+      "api": "bedrock",
+      "model": "bedrock:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "66696c65"
+      },
+      "schema": "invoice",
+      "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "deepseek-text",
+      "api": "deepseek",
+      "model": "deepseek:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_text",
+          "text": "Total: 42"
+        }
+      }
+    },
+    {
+      "id": "deepseek-png",
+      "api": "deepseek",
+      "model": "deepseek:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "89504e47"
+      },
+      "schema": "invoice",
+      "media_type": "image/png",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_image",
+          "image_url": "data:image/png;base64,iVBORw=="
+        }
+      }
+    },
+    {
+      "id": "deepseek-pdf-unsupported",
+      "api": "deepseek",
+      "model": "deepseek:test",
+      "source": {
+        "kind": "bytes",
+        "hex": "255044462d312e37"
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "error",
+        "error_contains": "does not support"
+      }
+    },
+    {
+      "id": "deepseek-text-instructions",
+      "api": "deepseek",
+      "model": "deepseek:test",
+      "source": {
+        "kind": "text",
+        "text": "Total: 42"
+      },
+      "schema": "invoice",
+      "instructions": "Use EUR.",
+      "expect": {
+        "status": "ok",
+        "path_endswith": "/responses",
+        "document": {
+          "type": "input_text",
+          "text": "Total: 42"
+        },
+        "instructions": "Use EUR."
+      }
+    },
+    {
+      "id": "responses-empty-text",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "text",
+        "text": ""
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "error",
+        "error_contains": "The source is empty"
+      }
+    },
+    {
+      "id": "responses-whitespace-text",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "text",
+        "text": "   \n"
+      },
+      "schema": "invoice",
+      "expect": {
+        "status": "error",
+        "error_contains": "The source is empty"
+      }
+    },
+    {
+      "id": "responses-empty-pdf-bytes",
+      "api": "responses",
+      "model": "openai:test",
+      "source": {
+        "kind": "bytes",
+        "hex": ""
+      },
+      "schema": "invoice",
+      "media_type": "application/pdf",
+      "expect": {
+        "status": "error",
+        "error_contains": "The source is empty"
+      }
     }
   ]
 }
