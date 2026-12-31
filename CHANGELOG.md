@@ -110,6 +110,9 @@ timing when that is known.
   crates.io credential fails the run without publishing.
 
 ### Fixed
+- Python types `.webp` paths as `image/webp` even when the system MIME table
+  omits that extension, matching Unix and the Rust crate. Windows otherwise
+  fell through to sniffing and could treat a `.webp` file as text.
 - Reading a directory path raises `IsADirectoryError` on Windows, matching
   POSIX, instead of `PermissionError`.
 - Explicit `media_type` values are classified by the lowercase type and subtype.

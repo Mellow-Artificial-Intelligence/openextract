@@ -208,6 +208,15 @@ def test_office_extensions_do_not_depend_on_the_system_media_type_table(monkeypa
         assert _content.load(path, None).media_type == media_type
 
 
+def test_webp_extension_does_not_depend_on_the_system_media_type_table(monkeypatch, tmp_path):
+    monkeypatch.setattr(mimetypes, "guess_type", lambda name: (None, None))
+    path = tmp_path / "pic.webp"
+    path.write_bytes(b"xxxx")
+    content = _content.load(path, None)
+    assert content.media_type == "image/webp"
+    assert content.is_image
+
+
 async def test_bytes_are_typed_by_their_leading_bytes(run, provider):
     await run(Invoice, configured(), b"\x89PNG....")
     assert document(provider) == {
