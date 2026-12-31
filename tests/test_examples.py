@@ -15,8 +15,10 @@ from tests.helpers import output
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "examples/fixtures/invoice.txt"
 EXPECTED = {"vendor": "Acme Paper Co.", "total": "120.00", "currency": "USD"}
-README_EXAMPLES = re.findall(r"```python\n(.*?)```", (ROOT / "README.md").read_text(), re.S)
-LANDING = (ROOT / "docs/index.html").read_text()
+README_EXAMPLES = re.findall(
+    r"```python\n(.*?)```", (ROOT / "README.md").read_text(encoding="utf-8"), re.S
+)
+LANDING = (ROOT / "docs/index.html").read_text(encoding="utf-8")
 LANDING_SNIPPET = re.search(
     r'aria-label="Python extraction example"><code>(.*?)</code>',
     LANDING,
@@ -58,7 +60,7 @@ def test_first_extraction(provider, entry, monkeypatch, tmp_path, capsys):
     if entry == "landing":
         source, printed = "Total due: 120.00", "120.00\n"
     else:
-        source, printed = FIXTURE.read_text(), "Acme Paper Co.\n120.00\nUSD\n"
+        source, printed = FIXTURE.read_text(encoding="utf-8"), "Acme Paper Co.\n120.00\nUSD\n"
         assert (invoice.vendor, invoice.currency) == (EXPECTED["vendor"], EXPECTED["currency"])
     assert provider.requests[-1].url == "https://api.openai.com/v1/responses"
     assert len(provider.bodies) == 1
@@ -83,9 +85,9 @@ def test_landing_links_and_controls_have_targets():
 
 
 def test_front_door_mentions_the_rust_cli_recipes_and_reporting():
-    readme = (ROOT / "README.md").read_text()
-    security = (ROOT / "SECURITY.md").read_text()
-    recipes = (ROOT / "examples/recipes.py").read_text()
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    recipes = (ROOT / "examples/recipes.py").read_text(encoding="utf-8")
     assert "## CLI / Rust" in readme
     assert "cargo install --path rust" in readme
     assert "rust/README.md" in readme

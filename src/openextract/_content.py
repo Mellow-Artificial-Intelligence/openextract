@@ -165,7 +165,11 @@ async def load_async(source: Source, media_type: str | None) -> Content:
 
 def _read_path(path: str) -> bytes:
     """Read a local file. ``load_async`` runs this in a worker thread."""
-    return Path(path).read_bytes()
+    target = Path(path)
+    # Windows raises PermissionError when a directory is opened as a file.
+    if target.is_dir():
+        raise IsADirectoryError(path)
+    return target.read_bytes()
 
 
 def _is_url(source: Source) -> TypeGuard[str]:

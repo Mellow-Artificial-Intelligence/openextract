@@ -44,6 +44,8 @@ timing when that is known.
   workflow uses to build the Windows binary.
 - Dependabot opens weekly pull requests for GitHub Actions. Python dependencies
   stay on the manual `exclude-newer` embargo.
+- Python CI runs the offline test suite on `macos-latest` and `windows-latest`
+  as well as Ubuntu. Lint and the package smoke job stay on Ubuntu.
 - Rust CI measures line coverage with `cargo llvm-cov` on Ubuntu and fails
   below 85%. The floor sits slightly under the 86.69% measured after tests for
   schema validation, `--field` shorthand, CLI usage errors, and typed
@@ -97,6 +99,8 @@ timing when that is known.
   crates.io credential fails the run without publishing.
 
 ### Fixed
+- Reading a directory path raises `IsADirectoryError` on Windows, matching
+  POSIX, instead of `PermissionError`.
 - Explicit `media_type` values are classified by the lowercase type and subtype.
   Case, surrounding space, and parameters such as `charset` no longer make a
   supported type look unsupported. The Python library and the Rust crate apply
