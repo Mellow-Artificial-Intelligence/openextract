@@ -182,6 +182,19 @@ impl Content {
     pub fn text(&self) -> Result<Cow<'_, str>> {
         decode_text(&self.data, self.charset.as_deref())
     }
+
+    /// Whether there is nothing to extract.
+    ///
+    /// Zero-length content is empty for every media type. Text is also empty
+    /// when it contains only whitespace. Non-text payloads with any bytes are
+    /// not empty, even if those bytes would be whitespace as text.
+    pub fn is_empty(&self) -> bool {
+        if self.data.is_empty() {
+            return true;
+        }
+        // Undecodable text is not treated as empty; request encoding reports that error.
+        self.is_text() && self.text().is_ok_and(|text| text.trim().is_empty())
+    }
 }
 
 /// Look up the canonical file extension for a known document media type.
