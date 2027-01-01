@@ -38,7 +38,7 @@ httpdate = "1"
 # Keep HTTP/file resolvers off so validation never fetches remote schemas.
 # `idna` stays on: 0.29 always validated idn-email and idn-hostname, and 0.67
 # makes that check optional.
-jsonschema = { version = "0.67", default-features = false, features = ["idna"] }
+jsonschema = { version = "0.68", default-features = false, features = ["idna"] }
 mime_guess = "2"
 percent-encoding = "2"
 reqwest = { version = "0.12", default-features = false, features = [
